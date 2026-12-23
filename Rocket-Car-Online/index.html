@@ -6816,6 +6816,81 @@ console.log("👤 PLAYER PROFILE LOADED!");
   socket.on("roomError", msg => setStatus("❌ " + msg));
   socket.on("networkError", msg => setStatus("❌ " + msg));
 
+  // =====================================
+  // KLUBY – otwierane klawiszem P
+  // =====================================
+  const clubsStyle = document.createElement("style");
+  clubsStyle.textContent = `
+    #clubsPanel{position:fixed;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:min(760px,95vw);max-height:88vh;overflow:auto;display:none;z-index:10020;background:#10182df7;border:2px solid #42bfff;border-radius:16px;padding:18px;color:#fff;box-shadow:0 0 35px #000c;font-family:Arial}
+    #clubsPanel h2{color:#75d3ff;margin:0 0 12px}#clubsPanel input,#clubsPanel textarea{width:100%;padding:10px;margin:5px 0 9px;border-radius:7px;border:1px solid #48617e;background:#0b1425;color:white}#clubsPanel textarea{min-height:65px;resize:vertical}
+    #clubsPanel button{border:0;border-radius:7px;padding:9px 13px;margin:4px;background:#167bb7;color:#fff;font-weight:bold;cursor:pointer}#clubsPanel button.secondary{background:#394b65}#clubsPanel button:disabled{opacity:.5}
+    .clubsGrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.clubsCard{background:#1b2941;border:1px solid #344d6c;border-radius:10px;padding:12px;margin:8px 0}.clubsCard h3{margin:0 0 7px;color:#ffe27a}.clubsMuted{color:#b9c9df;font-size:12px}.clubsChat{height:190px;overflow:auto;background:#091322;border-radius:8px;padding:8px;margin:8px 0}.clubsChat p{margin:5px 0;overflow-wrap:anywhere}.clubsError{color:#ff8585;min-height:20px}.clubsOk{color:#75edaa;min-height:20px}@media(max-width:600px){.clubsGrid{grid-template-columns:1fr}#clubsPanel{padding:12px}}
+  `;
+  document.head.appendChild(clubsStyle);
+  const clubsPanel = document.createElement("div");
+  clubsPanel.id = "clubsPanel";
+  clubsPanel.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2>🛡️ KLUBY</h2><button class="secondary" id="clubsClose">✕</button></div>
+    <div id="clubsBalance" style="color:#b98cff;font-weight:bold;margin-bottom:8px">💎 Champion Points: 0 CP</div>
+    <div id="clubsNotice" class="clubsError"></div>
+    <div class="clubsGrid">
+      <section class="clubsCard"><h3>➕ STWÓRZ KLUB</h3><input id="clubsNewName" maxlength="28" placeholder="Nazwa klubu"><textarea id="clubsNewDesc" maxlength="180" placeholder="Opis klubu"></textarea><button id="clubsCreate">STWÓRZ KLUB</button></section>
+      <section class="clubsCard"><h3>🌐 DOŁĄCZ DO KLUBU</h3><div class="clubsMuted">Lista wszystkich klubów. Opłata jest pobierana w CP.</div><div id="clubsList"></div></section>
+    </div>
+    <section id="clubsMemberArea" class="clubsCard" style="display:none"><h3 id="clubsMyTitle">MÓJ KLUB</h3><div id="clubsMyInfo" class="clubsMuted"></div>
+      <div id="clubsSettings" style="display:none"><h3>⚙️ USTAWIENIA KLUBU</h3><input id="clubsEditName" maxlength="28" placeholder="Nazwa klubu"><textarea id="clubsEditDesc" maxlength="180" placeholder="Opis klubu"></textarea><label>Opłata za wejście (CP)</label><input id="clubsEditFee" type="number" min="0" max="1000000" step="1"><button id="clubsSave">ZAPISZ USTAWIENIA</button></div>
+      <button id="clubsLeave" class="secondary">OPUŚĆ KLUB</button>
+      <h3>💬 CZAT KLUBOWY</h3><div id="clubsChat" class="clubsChat"></div><div style="display:flex;gap:6px"><input id="clubsChatInput" maxlength="300" placeholder="Napisz wiadomość..."><button id="clubsSend">WYŚLIJ</button></div>
+    </section>
+    <div class="clubsMuted">Naciśnij P, aby zamknąć okno klubów.</div>`;
+  document.body.appendChild(clubsPanel);
+  let clubsData = [];
+  let clubsOpen = false;
+  const getClubPlayer = () => {
+    const profile = JSON.parse(localStorage.getItem("rocketPlayerProfile") || "{}");
+    return {id:localStorage.getItem("rocketPlayerId"), name:profile.playerName || "GRACZ ROCKET CAR"};
+  };
+  function showClubNotice(message, ok=false){const el=document.getElementById("clubsNotice");el.className=ok?"clubsOk":"clubsError";el.textContent=message||"";}
+  function updateClubBalance(){document.getElementById("clubsBalance").textContent="💎 Champion Points: "+(Number(championCP)||0)+" CP";}
+  function openClubs(){if(!socket.connected){showClubNotice("Brak połączenia z serwerem.");}clubsOpen=true;clubsPanel.style.display="block";updateClubBalance();showClubNotice("");if(socket.connected)socket.emit("clubs:get");renderClubs();}
+  function closeClubs(){clubsOpen=false;clubsPanel.style.display="none";}
+  function renderClubs(){
+    updateClubBalance();
+    const player=getClubPlayer();
+    const mine=clubsData.find(c=>(c.memberIds||[]).includes(player.id)) || null;
+    const list=document.getElementById("clubsList");list.replaceChildren();
+    if(!clubsData.length){list.textContent="Nie ma jeszcze żadnych klubów.";} else clubsData.forEach(c=>{
+      const card=document.createElement("div");card.className="clubsCard";
+      const title=document.createElement("b");title.textContent=c.name;card.appendChild(title);
+      const desc=document.createElement("p");desc.className="clubsMuted";desc.textContent=c.description||"Brak opisu";card.appendChild(desc);
+      const meta=document.createElement("div");meta.className="clubsMuted";meta.textContent="👥 "+c.memberCount+" członków • 💎 "+c.fee+" CP • Skarbiec: "+c.treasury+" CP";card.appendChild(meta);
+      const join=document.createElement("button");join.textContent="DOŁĄCZ";join.disabled=!!mine;join.onclick=()=>{if(!socket.connected)return showClubNotice("Brak połączenia z serwerem.");socket.emit("clubs:join",{clubId:c.id,cpBalance:Number(championCP)||0,playerName:player.name});};card.appendChild(join);list.appendChild(card);
+    });
+    const area=document.getElementById("clubsMemberArea");
+    if(!mine){area.style.display="none";return;}
+    area.style.display="block";document.getElementById("clubsMyTitle").textContent="🛡️ "+mine.name;
+    document.getElementById("clubsMyInfo").textContent=(mine.description||"Brak opisu")+" | Członkowie: "+mine.memberCount+" | Skarbiec: "+mine.treasury+" CP";
+    const isOwner=mine.ownerId===player.id;
+    document.getElementById("clubsSettings").style.display=isOwner?"block":"none";
+    if(isOwner){document.getElementById("clubsEditName").value=mine.name;document.getElementById("clubsEditDesc").value=mine.description||"";document.getElementById("clubsEditFee").value=mine.fee;}
+    const chat=document.getElementById("clubsChat");chat.replaceChildren();(mine.messages||[]).forEach(m=>{const row=document.createElement("p");const b=document.createElement("b");b.textContent=m.name+": ";row.append(b,document.createTextNode(m.message));chat.appendChild(row);});chat.scrollTop=chat.scrollHeight;
+  }
+  document.getElementById("clubsClose").onclick=closeClubs;
+  document.getElementById("clubsCreate").onclick=()=>{const p=getClubPlayer();socket.emit("clubs:create",{name:document.getElementById("clubsNewName").value,description:document.getElementById("clubsNewDesc").value,playerName:p.name,cpBalance:Number(championCP)||0});};
+  document.getElementById("clubsSave").onclick=()=>{const p=getClubPlayer();const mine=clubsData.find(c=>(c.memberIds||[]).includes(p.id));if(mine)socket.emit("clubs:update",{clubId:mine.id,name:document.getElementById("clubsEditName").value,description:document.getElementById("clubsEditDesc").value,fee:document.getElementById("clubsEditFee").value});};
+  document.getElementById("clubsLeave").onclick=()=>socket.emit("clubs:leave");
+  function sendClubChat(){const p=getClubPlayer();const mine=clubsData.find(c=>(c.memberIds||[]).includes(p.id));const input=document.getElementById("clubsChatInput");if(mine&&input.value.trim()){socket.emit("clubs:chat",{clubId:mine.id,message:input.value});input.value="";}}
+  document.getElementById("clubsSend").onclick=sendClubChat;
+  document.getElementById("clubsChatInput").addEventListener("keydown",e=>{if(e.key==="Enter")sendClubChat();});
+  socket.on("clubs:data",data=>{clubsData=Array.isArray(data)?data:[];if(clubsOpen)renderClubs();});
+  socket.on("clubs:chat-message",data=>{if(data&&clubsOpen)socket.emit("clubs:get");});
+  socket.on("clubs:error",msg=>showClubNotice(msg));
+  socket.on("clubs:success",data=>{
+    if(data&&Number.isFinite(Number(data.cpBalance))){championCP=Math.max(0,Math.floor(Number(data.cpBalance)));saveChampion();}
+    showClubNotice(data?.message||"Gotowe.",true);updateClubBalance();socket.emit("clubs:get");
+  });
+  window.addEventListener("keydown",e=>{if(e.key.toLowerCase()==="p"&&!e.repeat&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!/^(INPUT|TEXTAREA)$/.test(e.target.tagName)){e.preventDefault();clubsOpen?closeClubs():openClubs();}});
+
   // Gdy gracz utworzył pokój kodem, jest hostem.
   // Serwer zwraca role także przy ręcznym dołączaniu.
   socket.on("roomRole", data => startMatch(data));
