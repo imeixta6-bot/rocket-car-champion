@@ -16,91 +16,244 @@ const io = new Server(server, {
 
 const PORT = Number(process.env.PORT) || 3000;
 const rooms = new Map();
+const leaderboard = new Map();
+const onlinePlayers = new Map();
 
-// Na Render ustaw LEADERBOARD_FILE=/var/data/leaderboard.json
 const leaderboardFile =
   process.env.LEADERBOARD_FILE ||
   path.join(__dirname, "leaderboard.json");
 
-const leaderboard = new Map();
-const onlinePlayers = new Map();
+// Ustawienia GitHub
+const githubToken = process.env.GITHUB_TOKEN;
+const githubRepository =
+  process.env.GITHUB_REPOSITORY ||
+  "imeixta6-bot/rocket-car-champion";
+const githubBranch =
+  process.env.GITHUB_BRANCH || "main";
+const githubFilePath =
+  process.env.GITHUB_FILE_PATH ||
+  "Rocket-Car-Online/leaderboard.json";
 
-// Wczytywanie zapisanego rankingu
-try {
-  const saved = JSON.parse(fs.readFileSync(leaderboardFile, "utf8"));
+const githubEnabled = Boolean(githubToken);
 
-  if (Array.isArray(saved)) {
-    for (const player of saved) {
-      if (player && typeof player.id === "string") {
-        leaderboard.set(player.id, {
-          id: player.id,
-          name: String(player.name || "GRACZ ROCKET CAR").slice(0, 24),
-          rp: Math.max(0, Math.floor(Number(player.rp) || 0)),
-          updatedAt: Number(player.updatedAt) || Date.now()
-        });
-      }
-    }
+function githubUrl() {
+  const encodedPath = githubFilePath
+    .split("/")
+    .map(encodeURIComponent)
+    .join("/");
+
+  return `https://api.github.com/repos/${githubRepository}/contents/${encodedPath}`;
+}
+
+function githubHeaders() {
+  return {
+    "Authorization": `Bearer ${githubToken}`,
+    "Accept": "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2022-11-28",
+    "User-Agent": "Rocket-Car-Champion"
+  };
+}
+
+function cleanPlayer(player) {
+  if (!player || typeof player.id !== "string") {
+    return null;
   }
 
-  console.log("Wczytano graczy:", leaderboard.size);
+  return {
+    id: player.id,
+    name: String(player.name || "GRACZ ROCKET CAR").slice(0, 24),
+    rp: Math.max(0, Math.floor(Number(player.rp) || 0)),
+    updatedAt: Number(player.updatedAt) || Date.now()
+  };
+}
 
-} catch (error) {
-  if (error.code !== "ENOENT") {
-    console.error("Nie udało się wczytać rankingu:", error);
+function loadPlayers(data) {
+  if (!Array.isArray(data)) {
+    throw new Error("Nieprawidłowy format rankingu.");
+  }
+
+  for (const item of data) {
+    const player = cleanPlayer(item);
+
+    if (player) {
+      leaderboard.set(player.id, player);
+    }
   }
 }
 
-// Zapisywanie rankingu
-let saveTimer = null;
-
-function writeLeaderboardNow() {
-  const data = [...leaderboard.values()]
+function getLeaderboardData() {
+  return [...leaderboard.values()]
     .sort((a, b) => b.rp - a.rp);
+}
 
-  const dir = path.dirname(leaderboardFile);
-  const tempFile = leaderboardFile + ".tmp";
+// Odczyt rankingu z GitHub
+async function loadFromGitHub() {
+  const response = await fetch(
+    `${githubUrl()}?ref=${encodeURIComponent(githubBranch)}`,
+    { headers: githubHeaders() }
+  );
 
+  if (response.status === 404) {
+    console.log("Nie ma jeszcze pliku rankingu na GitHub.");
+    return null;
+  }
+
+  if (!response.ok) {
+    throw new Error(
+      `GitHub odczyt: ${response.status} ${await response.text()}`
+    );
+  }
+
+  const file = await response.json();
+  const content = Buffer
+    .from(file.content, "base64")
+    .toString("utf8");
+
+  const data = JSON.parse(content);
+
+  if (!Array.isArray(data)) {
+    throw new Error("Plik rankingu na GitHub ma zły format.");
+  }
+
+  return {
+    data,
+    sha: file.sha
+  };
+}
+
+// Zapis rankingu na GitHub
+async function saveToGitHub() {
+  if (!githubEnabled) return;
+
+  const data = getLeaderboardData();
+
+  // Pobierz aktualne SHA pliku, potrzebne do aktualizacji
+  const currentResponse = await fetch(
+    `${githubUrl()}?ref=${encodeURIComponent(githubBranch)}`,
+    { headers: githubHeaders() }
+  );
+
+  let sha;
+
+  if (currentResponse.ok) {
+    const currentFile = await currentResponse.json();
+    sha = currentFile.sha;
+  } else if (currentResponse.status !== 404) {
+    throw new Error(
+      `GitHub sprawdzanie pliku: ${currentResponse.status} ${await currentResponse.text()}`
+    );
+  }
+
+  const body = {
+    message: "Aktualizacja rankingu Rocket Car",
+    content: Buffer
+      .from(JSON.stringify(data, null, 2))
+      .toString("base64"),
+    branch: githubBranch
+  };
+
+  if (sha) {
+    body.sha = sha;
+  }
+
+  const response = await fetch(githubUrl(), {
+    method: "PUT",
+    headers: {
+      ...githubHeaders(),
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify(body)
+  });
+
+  if (!response.ok) {
+    throw new Error(
+      `GitHub zapis: ${response.status} ${await response.text()}`
+    );
+  }
+
+  console.log("Ranking zapisany na GitHub. Graczy:", data.length);
+}
+
+// Lokalny zapis awaryjny
+function saveLocal() {
   try {
-    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(path.dirname(leaderboardFile), {
+      recursive: true
+    });
+
+    const tempFile = leaderboardFile + ".tmp";
 
     fs.writeFileSync(
       tempFile,
-      JSON.stringify(data, null, 2),
+      JSON.stringify(getLeaderboardData(), null, 2),
       "utf8"
     );
 
     fs.renameSync(tempFile, leaderboardFile);
-
   } catch (error) {
-    console.error("Nie udało się zapisać rankingu:", error);
+    console.error("Błąd lokalnego zapisu:", error);
   }
 }
 
+// Kolejkowanie zapisów, aby nie nadpisywały się nawzajem
+let saveTimer = null;
+let saveChain = Promise.resolve();
+
 function saveLeaderboard() {
+  saveLocal();
+
   clearTimeout(saveTimer);
 
   saveTimer = setTimeout(() => {
     saveTimer = null;
-    writeLeaderboardNow();
-  }, 100);
+
+    if (!githubEnabled) return;
+
+    saveChain = saveChain
+      .then(() => saveToGitHub())
+      .catch(error => {
+        console.error("Nie udało się zapisać rankingu na GitHub:", error);
+
+        // Spróbuj ponownie po 15 sekundach
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(saveLeaderboard, 15000);
+      });
+  }, 1000);
 }
 
-// Zapis podczas zamykania serwera
-function shutdown(signal) {
-  console.log(`\nOtrzymano ${signal} – zapisuję ranking...`);
+// Wczytywanie danych przed uruchomieniem serwera
+async function initializeLeaderboard() {
+  if (githubEnabled) {
+    console.log("Wczytywanie rankingu z GitHub...");
 
-  clearTimeout(saveTimer);
-  saveTimer = null;
+    const result = await loadFromGitHub();
 
-  writeLeaderboardNow();
+    if (result) {
+      loadPlayers(result.data);
+      console.log("Wczytano z GitHub graczy:", leaderboard.size);
+    } else {
+      console.log("Tworzę pierwszy ranking na GitHub...");
+      await saveToGitHub();
+    }
 
-  server.close(() => process.exit(0));
+    return;
+  }
 
-  setTimeout(() => process.exit(1), 10000).unref();
+  console.log("Brak GITHUB_TOKEN – używam lokalnego pliku.");
+
+  try {
+    const saved = JSON.parse(
+      fs.readFileSync(leaderboardFile, "utf8")
+    );
+
+    loadPlayers(saved);
+    console.log("Wczytano lokalnych graczy:", leaderboard.size);
+  } catch (error) {
+    if (error.code !== "ENOENT") {
+      throw error;
+    }
+  }
 }
-
-process.on("SIGTERM", () => shutdown("SIGTERM"));
-process.on("SIGINT", () => shutdown("SIGINT"));
 
 function leaderboardSnapshot() {
   return [...leaderboard.values()]
@@ -124,9 +277,10 @@ app.use(express.static(__dirname));
 app.get("/health", (_req, res) => {
   res.json({
     ok: true,
-    service: "Rocket Car LAN",
+    service: "Rocket Car 3D",
     rooms: rooms.size,
-    players: leaderboard.size
+    players: leaderboard.size,
+    storage: githubEnabled ? "github" : "local"
   });
 });
 
@@ -173,7 +327,7 @@ function leaveRoom(socket) {
   }
 }
 
-function joinAsPlayer(socket, code, role) {
+function joinAsPlayer(socket, code) {
   const room = rooms.get(code);
 
   if (
@@ -211,7 +365,6 @@ function joinAsPlayer(socket, code, role) {
     });
 
     io.to(code).emit("gameStart");
-
   } else {
     socket.emit("waitingForPlayer");
   }
@@ -310,13 +463,10 @@ io.on("connection", socket => {
       .toUpperCase();
 
     if (!code) {
-      return socket.emit(
-        "roomError",
-        "Wpisz kod pokoju."
-      );
+      return socket.emit("roomError", "Wpisz kod pokoju.");
     }
 
-    joinAsPlayer(socket, code, "guest");
+    joinAsPlayer(socket, code);
   });
 
   // Szybka gra
@@ -328,9 +478,7 @@ io.on("connection", socket => {
         room.players.length === 1 &&
         room.players[0] !== socket.id
       ) {
-        if (joinAsPlayer(socket, code, "guest")) {
-          return;
-        }
+        if (joinAsPlayer(socket, code)) return;
       }
     }
 
@@ -392,12 +540,44 @@ io.on("connection", socket => {
   });
 });
 
-// Uruchomienie serwera
-server.listen(PORT, "0.0.0.0", () => {
-  console.log("");
-  console.log("🚀 Rocket Car 3D – serwer działa!");
-  console.log("Liczba zapisanych graczy:", leaderboard.size);
-  console.log("Plik rankingu:", leaderboardFile);
-  console.log(`Port: ${PORT}`);
-  console.log("");
-});
+// Bezpieczne zamykanie
+async function shutdown(signal) {
+  console.log(`Otrzymano ${signal} – zapisuję ranking...`);
+
+  clearTimeout(saveTimer);
+
+  if (githubEnabled) {
+    saveChain = saveChain.then(() => saveToGitHub());
+    await saveChain.catch(error =>
+      console.error("Końcowy zapis nie powiódł się:", error)
+    );
+  } else {
+    saveLocal();
+  }
+
+  server.close(() => process.exit(0));
+
+  setTimeout(() => process.exit(1), 10000).unref();
+}
+
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));
+
+// Start
+initializeLeaderboard()
+  .then(() => {
+    server.listen(PORT, "0.0.0.0", () => {
+      console.log("");
+      console.log("Rocket Car 3D – serwer działa!");
+      console.log("Liczba zapisanych graczy:", leaderboard.size);
+      console.log("Magazyn rankingu:", githubEnabled ? "GitHub" : "lokalny plik");
+      console.log("Repozytorium:", githubRepository);
+      console.log("Plik rankingu:", githubFilePath);
+      console.log("Port:", PORT);
+      console.log("");
+    });
+  })
+  .catch(error => {
+    console.error("Nie udało się uruchomić serwera:", error);
+    process.exit(1);
+  });
