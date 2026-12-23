@@ -1,0 +1,22 @@
+ROCKET CAR 3D CHAMPION – URUCHOMIENIE ONLINE
+
+Gra ma już serwer Express + Socket.IO. Przygotowano ją do hostingu jako Node Web Service.
+
+WDROŻENIE NA RENDER:
+1. Rozpakuj archiwum.
+2. Zaloguj się lub utwórz konto na https://render.com/ .
+3. Utwórz nowe repozytorium GitHub i wgraj zawartość folderu Rocket-Car-Online.
+4. W Render wybierz New + -> Blueprint (jeśli używasz render.yaml) albo New + -> Web Service.
+5. Połącz repozytorium. Dla Web Service ustaw:
+   - Runtime: Node
+   - Build Command: npm install
+   - Start Command: npm start
+6. Wdróż usługę i poczekaj na status Live.
+7. Otwórz publiczny adres HTTPS otrzymany od Render. Gra i Socket.IO będą działać pod tym samym adresem.
+8. Wyślij adres drugiemu graczowi. Jedna osoba tworzy pokój, druga wpisuje kod.
+
+WAŻNE:
+- Darmowe usługi Render mogą usypiać się po okresie bezczynności; pierwsze połączenie po uśpieniu może chwilę potrwać.
+- Ranking jest zapisywany w pliku leaderboard.json. Na hostingu z nietrwałym dyskiem lokalne zapisy mogą zostać utracone po ponownym wdrożeniu/restartach. Do trwałego rankingu warto później podłączyć bazę danych lub dysk trwały.
+- Serwer obecnie nie ma kont użytkowników ani zabezpieczenia przed oszukiwaniem. Nie traktuj punktów RP jako bezpiecznych wyników turniejowych.
+- Nie mogę wdrożyć usługi na Twoim koncie ani uzyskać dostępu do Twojego panelu Render. Musisz wykonać logowanie i zatwierdzić wdrożenie.

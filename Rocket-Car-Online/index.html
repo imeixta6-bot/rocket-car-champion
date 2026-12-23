@@ -1,0 +1,6812 @@
+
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rocket Car 3D Champion</title>
+
+<style>
+*{box-sizing:border-box}
+
+body{
+margin:0;
+overflow:hidden;
+background:#101b30;
+color:white;
+font-family:Arial;
+}
+
+canvas{display:block}
+
+#hud,#controls,#boost,#moves,#ballcam,#ballSpeed,#rankPanel{
+position:absolute;
+background:#101a2ddd;
+padding:12px;
+border-radius:10px;
+z-index:2;
+}
+
+#hud{
+top:12px;
+left:50%;
+transform:translateX(-50%);
+display:flex;
+gap:22px;
+font-size:20px;
+font-weight:bold;
+white-space:nowrap;
+}
+
+.blue{color:#39adff}
+.orange{color:#ff923c}
+
+#controls{
+bottom:10px;
+left:12px;
+font-size:12px;
+line-height:1.7;
+}
+
+#moves{
+top:85px;
+right:12px;
+font-size:12px;
+line-height:1.7;
+}
+
+#ballcam{top:85px;left:12px}
+#ballSpeed{top:138px;left:12px}
+
+#ballSpeed strong{
+color:#39adff;
+font-size:25px;
+}
+
+#boost{
+bottom:12px;
+right:12px;
+width:150px;
+text-align:center;
+}
+
+#bar{
+height:12px;
+background:#28baff;
+border-radius:8px;
+}
+
+#message,#replay{
+position:absolute;
+top:35%;
+left:50%;
+transform:translate(-50%,-50%);
+font-size:32px;
+font-weight:bold;
+text-shadow:0 0 15px #25aaff;
+text-align:center;
+pointer-events:none;
+z-index:3;
+}
+
+#replay{
+display:none;
+color:#ffdf4a;
+}
+
+#soloStatus{
+position:absolute;
+top:55px;
+left:50%;
+transform:translateX(-50%);
+background:#101a2ddd;
+padding:8px 15px;
+border-radius:8px;
+color:#ffe45c;
+font-weight:bold;
+display:none;
+white-space:nowrap;
+z-index:3;
+}
+
+#rankPanel{
+bottom:120px;
+right:12px;
+text-align:center;
+min-width:190px;
+display:none;
+}
+
+#rankName{
+font-size:22px;
+font-weight:bold;
+}
+
+#rankBar{
+height:12px;
+background:#333;
+border-radius:8px;
+margin:9px 0;
+overflow:hidden;
+}
+
+#rankProgress{
+height:100%;
+width:0%;
+background:#39adff;
+}
+
+#rankResult{
+position:absolute;
+top:65%;
+left:50%;
+transform:translate(-50%,-50%);
+background:#101a2eee;
+padding:18px;
+border-radius:12px;
+text-align:center;
+display:none;
+z-index:6;
+font-size:20px;
+white-space:nowrap;
+}
+
+#rankResult button{
+padding:9px 25px;
+border:0;
+border-radius:7px;
+background:#39adff;
+color:white;
+font-weight:bold;
+margin-top:12px;
+}
+@media(max-width:600px){
+#hud{font-size:14px;gap:10px}
+#controls,#moves{font-size:10px}
+#message{font-size:23px}
+#rankPanel{top:75px;min-width:150px;padding:8px}
+}
+
+#weeklySeasonPanel{
+ position:absolute;top:228px;left:12px;z-index:2;
+ background:linear-gradient(135deg,#151b35ee,#30204bee);
+ border:1px solid #e8c85b;border-radius:8px;padding:5px 9px;
+ color:#fff;text-align:center;width:145px;font-size:10px;
+ box-shadow:0 3px 10px #0007;line-height:1.25;
+}
+#weeklySeasonPanel strong{display:block;color:#ffe36a;font-size:12px;margin:2px 0}
+#weeklySeasonPanel small{color:#cbd5e1;font-size:8px}
+@media(max-width:600px){#weeklySeasonPanel{top:225px;left:6px;width:122px;padding:4px 6px;font-size:9px}#weeklySeasonPanel strong{font-size:11px}}
+@media(max-height:650px){#weeklySeasonPanel{top:213px;padding:3px 6px}#weeklySeasonPanel strong{font-size:10px}}
+
+
+#leaderboardButton{
+ position:fixed;top:12px;left:12px;z-index:20;display:none;
+ padding:10px 14px;border:1px solid #f4d36a;border-radius:10px;
+ background:linear-gradient(135deg,#49370b,#9b7415);color:#fff;
+ font-weight:bold;font-size:13px;cursor:pointer;box-shadow:0 3px 14px #0008;
+}
+#leaderboardButton:hover{filter:brightness(1.15)}
+#leaderboardPanel{
+ position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);
+ width:min(560px,94vw);max-height:82vh;overflow:hidden;display:none;
+ z-index:10001;padding:18px;background:#101a2df7;color:#fff;
+ border:2px solid #e8c85b;border-radius:16px;box-shadow:0 0 35px #000b;
+ font-family:Arial;text-align:left;
+}
+.leaderboardHeader{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.leaderboardHeader h2{margin:0;color:#ffe36a;font-size:20px}
+#leaderboardClose{border:0;border-radius:8px;padding:7px 11px;background:#33445f;color:#fff;font-size:18px;cursor:pointer}
+#leaderboardStatus{font-size:12px;color:#b9c9df;margin:10px 0}
+.leaderboardTableWrap{overflow:auto;max-height:60vh}
+.leaderboardTable{width:100%;border-collapse:collapse;font-size:13px}
+.leaderboardTable th{position:sticky;top:0;background:#20334f;color:#9bdcff;padding:10px 7px;text-align:left}
+.leaderboardTable td{padding:10px 7px;border-bottom:1px solid #34445c}
+.leaderboardTable td:first-child{color:#ffe36a;font-weight:bold;width:36px}
+.leaderboardTable td:nth-child(3){color:#72d4ff;font-weight:bold;white-space:nowrap}
+.leaderboardOnline{color:#6be39a}.leaderboardOffline{color:#91a0b5}
+@media(max-width:600px){#leaderboardButton{top:12px;left:8px;padding:8px 9px;font-size:10px}#leaderboardPanel{padding:12px}.leaderboardHeader h2{font-size:16px}.leaderboardTable{font-size:11px}}
+</style>
+</head>
+
+<body>
+
+<div id="hud">
+<span class="blue">BLUE <span id="bs">0</span></span>
+<span id="timer">02:00</span>
+<span class="orange">ORANGE <span id="os">0</span></span>
+</div>
+
+<div id="soloStatus">
+🚀 TRYB SAMOTNY – BOOST ∞ | SKOKI ∞
+</div>
+
+<div id="rankPanel">
+🏆 RANKING
+<div id="rankName">BRĄZ</div>
+<strong id="rankPoints">0 RP</strong>
+<div id="rankBar">
+<div id="rankProgress"></div>
+</div>
+<small id="rankNext">100 RP do awansu</small>
+</div>
+
+<button id="leaderboardButton" type="button" aria-label="Otwórz tabelę rankingową">🏆 TABELA GRACZY</button>
+<div id="leaderboardPanel" role="dialog" aria-modal="true" aria-label="Tabela rankingowa">
+  <div class="leaderboardHeader">
+    <h2>🏆 GLOBALNY RANKING</h2>
+    <button id="leaderboardClose" type="button" aria-label="Zamknij ranking">✕</button>
+  </div>
+  <p id="leaderboardStatus">Lista graczy według liczby RP</p>
+  <div class="leaderboardTableWrap">
+    <table class="leaderboardTable">
+      <thead><tr><th>#</th><th>GRACZ</th><th>RP</th><th>STATUS</th></tr></thead>
+      <tbody id="leaderboardRows"><tr><td colspan="4">Ładowanie rankingu...</td></tr></tbody>
+    </table>
+  </div>
+</div>
+
+<div id="weeklySeasonPanel">
+  🏆 SEZON <b id="weeklySeasonNumber">1</b>
+  <strong id="weeklySeasonTimer">ŁADOWANIE...</strong>
+  <small>DO KOŃCA SEZONU</small>
+</div>
+
+
+
+<div id="message">ROCKET CAR 3D</div>
+<div id="replay">⚽ GOAL REPLAY</div>
+
+<div id="rankResult">
+🏆 WYNIK RANKINGOWY
+<div id="rankEarned">+15 RP</div>
+<button onclick="closeRankResult()">OK</button>
+</div>
+
+<div id="ballcam">
+BALL CAM: <span id="cam">OFF</span>
+</div>
+
+<div id="ballSpeed">
+⚽ PIŁKA<br>
+<strong id="kmh">0</strong> km/h
+</div>
+
+
+
+<div id="controls">
+<b>STEROWANIE</b><br>
+W/S – Jazda<br>
+A/D – Skręcanie<br>
+SPACE – Skok<br>
+SHIFT – Boost<br>
+↑/↓ – Pochylanie auta<br>
+←/→ – Obracanie auta<br>
+Q/E – Obrót w powietrzu<br>
+C – Ball Cam<br>
+1 – Garaż<br>
+2 – Tryb samotny<br>
+3 – Tryb rankingowy<br>
+4 – Champion Mode<br>
+R – Reset auta<br>
+0 – Reset areny<br>
+T – Nowa gra<br>
+ESC – Zamknij garaż
+</div>
+
+<div id="boost">
+BOOST 🚀
+<div style="background:#333;border-radius:8px;margin:8px 0">
+<div id="bar" style="width:100%"></div>
+</div>
+<span id="bt">100%</span>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+
+// =================================
+// CZĘŚĆ 1 - ŚWIAT I GRAFIKA 3D
+// =================================
+
+const $=id=>document.getElementById(id);
+
+const scene=new THREE.Scene();
+
+scene.background=new THREE.Color(0x83b9e5);
+
+scene.fog=new THREE.Fog(0x83b9e5,75,145);
+
+const camera=new THREE.PerspectiveCamera(
+70,innerWidth/innerHeight,.1,300
+);
+
+const renderer=new THREE.WebGLRenderer({
+antialias:true
+});
+
+renderer.setSize(innerWidth,innerHeight);
+
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+
+document.body.appendChild(renderer.domElement);
+
+// ŚWIATŁO
+
+scene.add(new THREE.HemisphereLight(
+0xffffff,0x345577,2
+));
+
+const sun=new THREE.DirectionalLight(
+0xffffff,2
+);
+
+sun.position.set(-20,35,20);
+
+scene.add(sun);
+
+// BLOKI
+
+function box(w,h,d,color,x,y,z){
+
+const m=new THREE.Mesh(
+new THREE.BoxGeometry(w,h,d),
+new THREE.MeshStandardMaterial({
+color,
+transparent:color===0x55baff,
+opacity:.2
+})
+);
+
+m.position.set(x,y,z);
+
+scene.add(m);
+
+return m;
+
+}
+
+// ARENA
+
+const field=new THREE.Mesh(
+new THREE.PlaneGeometry(90,60),
+new THREE.MeshStandardMaterial({
+color:0x168c49
+})
+);
+
+field.rotation.x=-Math.PI/2;
+
+scene.add(field);
+
+// LINIE BOISKA
+
+function line(x,z,X,Z){
+
+scene.add(new THREE.Line(
+new THREE.BufferGeometry().setFromPoints([
+new THREE.Vector3(x,.06,z),
+new THREE.Vector3(X,.06,Z)
+]),
+new THREE.LineBasicMaterial({
+color:"white"
+})
+));
+
+}
+
+line(-40,-25,40,-25);
+line(-40,25,40,25);
+line(-40,-25,-40,25);
+line(40,-25,40,25);
+line(0,-25,0,25);
+
+// ŚCIANY
+
+for(let z of [-30,30]){
+box(90,4,1,0x354e6b,0,2,z);
+}
+
+for(let x of [-45,45]){
+box(1,4,60,0x354e6b,x,2,0);
+}
+
+for(let z of [-29.5,29.5]){
+box(90,16,.5,0x55baff,0,8,z);
+}
+
+for(let x of [-44.5,44.5])
+for(let z of [-19,19]){
+box(.5,16,22,0x55baff,x,8,z);
+}
+
+// BRAMKI
+
+for(let x of [-43,43]){
+
+const c=x<0?0xff863b:0x239bff;
+
+for(let z of [-8,8]){
+box(1,10,1,c,x,5,z);
+}
+
+box(1,1,16,c,x,10,0);
+
+}
+
+// SAMOCHODY
+
+function makeCar(color){
+
+const g=new THREE.Group();
+
+const wheels=[];
+
+const mat=new THREE.MeshStandardMaterial({
+color,
+metalness:.4,
+roughness:.3
+});
+
+const body=new THREE.Mesh(
+new THREE.BoxGeometry(3.5,1,5),
+mat
+);
+
+body.position.y=1;
+
+g.add(body);
+
+const glass=new THREE.Mesh(
+new THREE.BoxGeometry(2.5,1.1,2.4),
+new THREE.MeshStandardMaterial({
+color:0x152c43
+})
+);
+
+glass.position.set(0,2,0);
+
+g.add(glass);
+
+// KOŁA
+
+for(let x of [-1.8,1.8])
+for(let z of [-1.6,1.6]){
+
+const w=new THREE.Mesh(
+new THREE.CylinderGeometry(.65,.65,.45,16),
+new THREE.MeshStandardMaterial({
+color:0x111111
+})
+);
+
+w.rotation.z=Math.PI/2;
+
+w.position.set(x,.65,z);
+
+g.add(w);
+
+wheels.push(w);
+
+}
+
+scene.add(g);
+
+return {g,wheels};
+
+}
+
+// GRACZ I BOT
+
+const player=makeCar(0x1595ff);
+
+const bot=makeCar(0xff7629);
+
+const car=player.g;
+
+const enemy=bot.g;
+
+// PIŁKA
+
+const ball=new THREE.Group();
+
+const ballCore=new THREE.Mesh(
+new THREE.SphereGeometry(1.7,48,48),
+new THREE.MeshStandardMaterial({
+color:0xf2f2f2,
+metalness:.35,
+roughness:.3
+})
+);
+
+ball.add(ballCore);
+
+const panelGeometry=new THREE.IcosahedronGeometry(1.705,2);
+
+const panelLines=new THREE.LineSegments(
+new THREE.EdgesGeometry(panelGeometry),
+new THREE.LineBasicMaterial({
+color:0x303743,
+transparent:true,
+opacity:.85
+})
+);
+
+ball.add(panelLines);
+
+// NIEBIESKA POŚWIATA
+
+const glow=new THREE.Mesh(
+new THREE.SphereGeometry(1.73,32,32),
+new THREE.MeshBasicMaterial({
+color:0x53baff,
+transparent:true,
+opacity:.08
+})
+);
+
+ball.add(glow);
+
+scene.add(ball);
+
+
+
+// =================================
+// CZĘŚĆ 2A - MECHANIKA GRY
+// =================================
+
+const bv=new THREE.Vector3();
+const keys={};
+
+let speed=0;
+let boost=100;
+let vertical=0;
+let jumps=0;
+let botSpeed=0;
+
+let blue=0;
+let orange=0;
+let time=120;
+
+let finished=false;
+let ballCam=false;
+let cooldown=0;
+let msgTime=0;
+
+let replay=false;
+let frames=[];
+let replayPos=0;
+
+let soloMode=false;
+let saveCooldown=0;
+
+const interval=.04;
+let recordTime=0;
+let recordLast=0;
+
+// RANKING
+
+let ranked=false;
+
+let rankPoints=
+Number(localStorage.getItem("rocketRankPoints"))||0;
+
+let rankResultShown=false;
+
+const ranks=[
+"BRĄZ","SREBRO","ZŁOTO","DIAMENT",
+"CHAMPION","GRAND CHAMPION I",
+"GRAND CHAMPION II","GRAND CHAMPION III",
+"SUPERSONIC LEGEND"
+];
+
+const rankColors=[
+"#cd7f32","#c0c0c0","#ffd700","#42d9f5",
+"#b45cff","#ff7043","#ff4545","#ff2020",
+"#ffe45c"
+];
+
+const rankThresholds=[
+0,100,200,300,400,500,600,700,800
+];
+
+function updateRank(){
+
+let level=0;
+
+for(let i=0;i<rankThresholds.length;i++){
+if(rankPoints>=rankThresholds[i])level=i;
+}
+
+let current=rankThresholds[level];
+let next=rankThresholds[level+1];
+
+let progress=next===undefined?
+100:
+((rankPoints-current)/(next-current))*100;
+
+$("rankName").textContent=ranks[level];
+$("rankName").style.color=rankColors[level];
+
+$("rankPoints").textContent=rankPoints+" RP";
+
+$("rankProgress").style.width=progress+"%";
+$("rankProgress").style.background=rankColors[level];
+
+$("rankNext").textContent=next===undefined?
+"👑 MAKSYMALNA RANGA":
+(next-rankPoints)+" RP DO AWANSU";
+
+localStorage.setItem("rocketRankPoints",rankPoints);
+
+}
+
+function closeRankResult(){
+$("rankResult").style.display="none";
+}
+
+updateRank();
+
+// BOOST PICKUPS
+
+const boostPickups=[];
+
+const pickupPositions=[
+[-35,-22],[35,-22],[-35,22],[35,22]
+];
+
+pickupPositions.forEach(([x,z])=>{
+
+const material=new THREE.MeshStandardMaterial({
+color:0xffff00,
+emissive:0xffcc00,
+emissiveIntensity:1.5,
+metalness:.2,
+roughness:.2
+});
+
+const mesh=new THREE.Mesh(
+new THREE.SphereGeometry(.85,24,24),
+material
+);
+
+mesh.position.set(x,.9,z);
+scene.add(mesh);
+
+boostPickups.push({
+mesh,active:true,respawn:0
+});
+
+});
+
+function updateBoostPickups(dt){
+
+boostPickups.forEach(p=>{
+
+if(!p.active){
+
+p.respawn-=dt;
+
+if(p.respawn<=0){
+p.active=true;
+p.mesh.visible=true;
+}
+
+return;
+}
+
+p.mesh.rotation.y+=dt*2;
+
+p.mesh.position.y=.9+
+Math.sin(performance.now()*.002+p.mesh.position.x)*.12;
+
+const distance=car.position.distanceTo(p.mesh.position);
+
+if(distance<3.2){
+
+if(!soloMode)boost=100;
+
+p.active=false;
+p.respawn=5;
+p.mesh.visible=false;
+
+message("BOOST 100%! 🚀");
+
+}
+
+});
+
+}
+
+// RESET
+
+function resetCar(){
+
+car.position.set(0,0,17);
+car.rotation.set(0,Math.PI,0);
+
+speed=0;
+vertical=0;
+jumps=0;
+
+player.lastJump=false;
+
+}
+
+function resetBot(){
+
+enemy.position.set(0,0,-17);
+enemy.rotation.set(0,0,0);
+
+botSpeed=0;
+
+}
+
+function resetBall(){
+
+ball.position.set(0,1.7,0);
+bv.set(0,0,0);
+
+}
+
+function reset(){
+
+resetCar();
+resetBot();
+resetBall();
+
+}
+
+// NOWA GRA
+
+function newGame(){
+
+blue=0;
+orange=0;
+time=120;
+
+finished=false;
+boost=100;
+soloMode=false;
+
+rankResultShown=false;
+
+$("rankResult").style.display="none";
+
+$("bs").textContent=0;
+$("os").textContent=0;
+
+$("timer").textContent="02:00";
+
+$("soloStatus").style.display="none";
+$("hud").style.display="flex";
+
+enemy.visible=true;
+
+replay=false;
+frames=[];
+
+$("replay").style.display="none";
+
+boostPickups.forEach(p=>{
+p.active=true;
+p.respawn=0;
+p.mesh.visible=true;
+});
+
+reset();
+
+message(ranked?
+"🏆 MECZ RANKINGOWY!":
+"NOWA GRA!");
+
+}
+
+// KOMUNIKATY
+
+function message(s){
+
+$("message").textContent=s;
+msgTime=1.5;
+
+}
+
+// TRYB RANKINGOWY
+
+function toggleRanked(){
+
+if(ranked){
+
+ranked=false;
+
+$("rankPanel").style.display="none";
+
+message("TRYB NORMALNY");
+
+}else{
+
+ranked=true;
+soloMode=false;
+
+$("soloStatus").style.display="none";
+$("hud").style.display="flex";
+
+newGame();
+
+$("rankPanel").style.display="block";
+
+message("🏆 TRYB RANKINGOWY!");
+
+}
+
+}
+
+// PRZYZNAWANIE PUNKTÓW
+
+function giveRankPoints(){
+
+if(!ranked||rankResultShown)return;
+
+rankResultShown=true;
+
+let difference=blue-orange;
+let earned=0;
+
+if(difference>0){
+
+earned=15+(difference-1)*5;
+rankPoints+=earned;
+
+}
+
+updateRank();
+
+if(difference>0){
+
+$("rankEarned").textContent=
+"WYGRANA! +"+earned+" RP";
+
+}else if(difference===0){
+
+$("rankEarned").textContent="REMIS: +0 RP";
+
+}else{
+
+$("rankEarned").textContent="PRZEGRANA: +0 RP";
+
+}
+
+$("rankResult").style.display="block";
+
+}
+
+// AKTUALIZACJA HUD
+
+function updateSoloHUD(){
+
+$("hud").style.display=soloMode?"none":"flex";
+
+$("soloStatus").style.display=
+soloMode?"block":"none";
+
+}
+
+// TRYB SAMOTNY - NIESKOŃCZONY
+
+function toggleSolo(){
+
+soloMode=!soloMode;
+
+enemy.visible=!soloMode;
+
+if(soloMode){
+
+boost=100;
+botSpeed=0;
+
+ranked=false;
+finished=false;
+
+$("rankPanel").style.display="none";
+$("rankResult").style.display="none";
+
+message("♾️ TRYB SAMOTNY – BEZ KOŃCA!");
+
+}else{
+
+finished=false;
+time=120;
+
+$("timer").textContent="02:00";
+
+$("rankPanel").style.display=
+ranked?"block":"none";
+
+message("TRYB MECZU ⚽");
+
+}
+
+updateSoloHUD();
+
+}
+
+// STEROWANIE
+
+window.addEventListener("keydown",e=>{
+
+let k=e.key.toLowerCase();
+
+if(e.code==="Space"){
+e.preventDefault();
+keys.space=true;
+}
+
+if(k==="t"&&!e.repeat)newGame();
+if(k==="r"&&!e.repeat)resetCar();
+if(k==="0"&&!e.repeat)reset();
+
+if(k==="2"&&!e.repeat)toggleSolo();
+if(k==="3"&&!e.repeat)toggleRanked();
+
+if(k==="c"&&!e.repeat){
+
+ballCam=!ballCam;
+
+$("cam").textContent=
+ballCam?"ON":"OFF";
+
+message("BALL CAM "+(ballCam?"ON":"OFF"));
+
+}
+
+if(k.startsWith("arrow"))e.preventDefault();
+
+keys[k]=true;
+
+});
+
+window.addEventListener("keyup",e=>{
+
+keys[e.key.toLowerCase()]=false;
+
+if(e.code==="Space"){
+keys.space=false;
+}
+
+});
+
+const forward=g=>new THREE.Vector3(
+Math.sin(g.rotation.y),
+0,
+Math.cos(g.rotation.y)
+);
+
+// RUCH GRACZA
+
+function updatePlayer(dt){
+
+if(keys.w)speed+=25*dt;
+if(keys.s)speed-=17*dt;
+
+let boosting=keys.shift&&(soloMode||boost>0);
+
+if(boosting){
+
+speed+=43*dt;
+
+if(!soloMode)boost-=35*dt;
+
+if(car.position.y>0)vertical+=9*dt;
+
+}else if(!soloMode){
+
+boost=Math.min(100,boost+12*dt);
+
+}
+
+if(soloMode)boost=100;
+
+speed=THREE.MathUtils.clamp(
+speed*Math.pow(.985,dt*60),
+-15,
+boosting?38:25
+);
+
+const turnSpeed=2.8;
+
+if(keys.arrowleft)car.rotation.y+=turnSpeed*dt;
+if(keys.arrowright)car.rotation.y-=turnSpeed*dt;
+
+if(keys.arrowup)car.rotation.x-=3*dt;
+if(keys.arrowdown)car.rotation.x+=3*dt;
+
+let steer=(keys.d?1:0)-(keys.a?1:0);
+
+if(!keys.arrowleft&&!keys.arrowright){
+
+car.rotation.y-=
+steer*dt*2*Math.min(1,Math.abs(speed)/7);
+
+}
+
+let f=forward(car);
+
+car.position.addScaledVector(f,speed*dt);
+
+if(car.position.y>0){
+
+if(keys.q)car.rotation.z+=3.5*dt;
+if(keys.e)car.rotation.z-=3.5*dt;
+
+}else{
+
+car.rotation.z=0;
+
+}
+
+// SKOKI
+
+if(keys.space&&(soloMode||jumps<2)&&!player.lastJump){
+
+vertical=13;
+jumps++;
+
+}
+
+player.lastJump=keys.space;
+
+vertical-=22*dt;
+
+car.position.y+=vertical*dt;
+
+if(car.position.y<0){
+
+car.position.y=0;
+vertical=0;
+jumps=0;
+
+car.rotation.x=0;
+car.rotation.z=0;
+
+}
+
+car.position.y=Math.min(16,car.position.y);
+
+car.position.x=THREE.MathUtils.clamp(
+car.position.x,-42,42
+);
+
+car.position.z=THREE.MathUtils.clamp(
+car.position.z,-27,27
+);
+
+player.wheels.forEach(w=>{
+w.rotation.x+=speed*dt;
+});
+
+}
+
+// BOT AI
+
+function updateBot(dt){
+
+if(soloMode)return;
+
+let d=ball.position.clone().sub(enemy.position);
+d.y=0;
+
+let a=Math.atan2(d.x,d.z);
+
+let diff=Math.atan2(
+Math.sin(a-enemy.rotation.y),
+Math.cos(a-enemy.rotation.y)
+);
+
+enemy.rotation.y+=THREE.MathUtils.clamp(
+diff,-2.5*dt,2.5*dt
+);
+
+botSpeed=THREE.MathUtils.lerp(
+botSpeed,
+d.length()>3?19:8,
+dt*1.8
+);
+
+enemy.position.addScaledVector(
+forward(enemy),botSpeed*dt
+);
+
+enemy.position.x=THREE.MathUtils.clamp(
+enemy.position.x,-42,42
+);
+
+enemy.position.z=THREE.MathUtils.clamp(
+enemy.position.z,-27,27
+);
+
+bot.wheels.forEach(w=>{
+w.rotation.x+=botSpeed*dt;
+});
+
+}
+
+// KOLIZJE
+
+function hit(g,v,isPlayer){
+
+let d=ball.position.clone().sub(
+g.position.clone().add(
+new THREE.Vector3(0,1.2,0)
+)
+);
+
+if(d.length()<3.35){
+
+d.normalize();
+
+let s=Math.abs(Number(v)||0);
+
+bv.addScaledVector(
+d,
+Math.max(7,s*1.45)
+);
+
+bv.y+=Math.max(1,s*.15);
+
+if(isPlayer&&g.position.y>0&&ball.position.y>2){
+
+bv.y+=3.5;
+bv.addScaledVector(forward(g),2.5);
+
+}
+
+// PINCH
+
+if(
+isPlayer&&
+Math.abs(ball.position.z)>22&&
+s>13&&
+cooldown<=0
+){
+
+bv.multiplyScalar(1.8);
+bv.y+=7;
+bv.z=-Math.sign(ball.position.z)*25;
+
+cooldown=1.2;
+
+message("PINCH!");
+
+}
+
+// OBRONY BRAMKI
+
+if(isPlayer&&saveCooldown<=0){
+
+const nearGoal=
+Math.abs(ball.position.x)>34&&
+Math.abs(ball.position.z)<9&&
+ball.position.y<11;
+
+const incoming=
+Math.sign(ball.position.x)*bv.x>0;
+
+const outgoing=
+Math.sign(ball.position.x)*bv.x<-2;
+
+if(nearGoal&&incoming&&outgoing){
+
+const power=bv.length();
+
+if(power>35){
+message("🚀 EPICKA OBRONA!");
+}else if(power>20){
+message("💥 GOAL LINE SAVE!");
+}else{
+message("🛡️ ŚWIETNA OBRONA!");
+}
+
+saveCooldown=2.5;
+
+}
+
+}
+
+ball.position.addScaledVector(d,.25);
+
+}
+
+}
+
+// GOLE
+
+function score(team){
+
+if(team==="blue"){
+
+blue++;
+$("bs").textContent=blue;
+
+}else{
+
+orange++;
+$("os").textContent=orange;
+
+}
+
+message(team==="blue"?
+"GOL BLUE!":
+"GOL ORANGE!");
+
+$("replay").style.display="block";
+
+replay=true;
+replayPos=0;
+
+}
+
+// FIZYKA PIŁKI
+
+function updateBall(dt){
+
+bv.y-=15*dt;
+
+ball.position.addScaledVector(bv,dt);
+
+if(ball.position.y<1.7){
+
+ball.position.y=1.7;
+
+bv.y=Math.abs(bv.y)*.75;
+
+if(bv.y<1)bv.y=0;
+
+}
+
+if(Math.abs(ball.position.z)>28){
+
+ball.position.z=Math.sign(ball.position.z)*28;
+
+bv.z*=-.85;
+
+}
+
+if(ball.position.y>16){
+
+ball.position.y=16;
+
+bv.y=-Math.abs(bv.y)*.8;
+
+}
+
+// BRAMKI
+
+if(Math.abs(ball.position.x)>43){
+
+if(
+Math.abs(ball.position.z)<8&&
+ball.position.y<10
+){
+
+score(ball.position.x>0?"blue":"orange");
+
+return;
+
+}
+
+ball.position.x=
+Math.sign(ball.position.x)*43;
+
+bv.x*=-.8;
+
+}
+
+bv.multiplyScalar(Math.pow(.995,dt*60));
+
+hit(car,speed,true);
+
+if(!soloMode){
+  if(window.rocketMP && window.rocketMP.active){
+    if(window.rocketMP.isHost){
+      hit(enemy,window.rocketMP.remoteSpeed || 0,true);
+    }
+  }else{
+    hit(enemy,botSpeed,false);
+  }
+}
+
+ball.rotation.x+=bv.z*dt*.3;
+ball.rotation.z-=bv.x*dt*.3;
+
+}
+
+// NAGRYWANIE POWTÓREK
+
+function record(dt){
+
+recordTime+=dt;
+
+if(recordTime-recordLast>=interval){
+
+recordLast=recordTime;
+
+frames.push({
+
+b:ball.position.clone(),
+c:car.position.clone(),
+cr:car.rotation.clone(),
+e:enemy.position.clone(),
+er:enemy.rotation.clone()
+
+});
+
+if(frames.length>125){
+frames.shift();
+}
+
+}
+
+}
+
+// ODTWARZANIE POWTÓRKI
+
+function updateReplay(dt){
+
+replayPos+=dt/interval;
+
+let f=frames[
+Math.min(
+Math.floor(replayPos),
+frames.length-1
+)
+];
+
+if(f){
+
+ball.position.copy(f.b);
+
+car.position.copy(f.c);
+car.rotation.copy(f.cr);
+
+enemy.position.copy(f.e);
+enemy.rotation.copy(f.er);
+
+camera.position.copy(ball.position).add(
+new THREE.Vector3(10,8,12)
+);
+
+camera.lookAt(ball.position);
+
+}
+
+if(replayPos>=frames.length-1){
+
+replay=false;
+
+$("replay").style.display="none";
+
+reset();
+
+frames=[];
+
+message("MECZ WZNOWIONY!");
+
+}
+
+}
+
+// KAMERA
+
+function updateCamera(dt){
+
+if(replay)return;
+
+let offset=new THREE.Vector3(0,8,-14)
+.applyAxisAngle(
+new THREE.Vector3(0,1,0),
+car.rotation.y
+);
+
+camera.position.lerp(
+car.position.clone().add(offset),
+1-Math.pow(.001,dt)
+);
+
+camera.lookAt(
+ballCam?
+ball.position:
+car.position.clone().add(
+new THREE.Vector3(0,1,0)
+)
+);
+
+}
+
+// GŁÓWNA PĘTLA GRY
+
+let last=performance.now();
+
+function animate(now){
+
+requestAnimationFrame(animate);
+
+let dt=Math.min((now-last)/1000,.035);
+
+last=now;
+// 🌈 ANIMACJA RAINBOW CAR
+
+if(selectedCar==="rainbow"){
+
+    const hue=(performance.now()*0.00015)%1;
+
+    car.children[0].material.color.setHSL(
+        hue,1,0.5
+    );
+
+}
+if(replay){
+
+updateReplay(dt);
+
+}else if(!finished){
+
+updatePlayer(dt);
+
+// W multiplayerze drugi samochód jest sterowany przez drugiego gracza,
+// a piłką i zegarem meczu zarządza host.
+if(window.rocketMP && window.rocketMP.active){
+    window.rocketMP.tick(dt);
+}else{
+    updateBot(dt);
+    updateBall(dt);
+}
+updateBoostPickups(dt);
+
+if(!replay && !(window.rocketMP && window.rocketMP.active))record(dt);
+
+updateCamera(dt);
+
+// CZAS MECZU
+
+if(!soloMode && !(window.rocketMP && window.rocketMP.active && !window.rocketMP.isHost)){
+
+time=Math.max(0,time-dt);
+
+if(time===0){
+
+finished=true;
+
+if(ranked){
+giveRankPoints();
+}else{
+message("KONIEC MECZU!");
+}
+
+}
+
+}
+
+// HUD
+
+if(!soloMode){
+
+$("timer").textContent=
+String(Math.floor(time/60)).padStart(2,"0")
++":"
++String(Math.floor(time%60)).padStart(2,"0");
+
+}
+
+if(msgTime>0&&(msgTime-=dt)<=0){
+$("message").textContent="";
+}
+
+cooldown=Math.max(0,cooldown-dt);
+saveCooldown=Math.max(0,saveCooldown-dt);
+
+}
+
+// HUD
+
+$("kmh").textContent=
+Math.round(bv.length()*3.6);
+
+$("bar").style.width=
+soloMode?"100%":Math.max(0,boost)+"%";
+
+$("bt").textContent=
+soloMode?"∞":Math.floor(boost)+"%";
+
+renderer.render(scene,camera);
+
+}
+
+requestAnimationFrame(animate);
+
+// ZMIANA ROZMIARU
+
+window.addEventListener("resize",()=>{
+
+camera.aspect=innerWidth/innerHeight;
+
+camera.updateProjectionMatrix();
+
+renderer.setSize(innerWidth,innerHeight);
+
+});
+
+// START GRY
+
+reset();
+
+
+// =================================
+// CZĘŚĆ 3 - GARAŻ I SAMOCHODY
+// =================================
+
+// POSTĘPY MISJI
+
+let garageGoals=
+Number(localStorage.getItem("garageGoals"))||0;
+
+let garageWallHits=
+Number(localStorage.getItem("garageWallHits"))||0;
+
+let garageMatches=
+Number(localStorage.getItem("garageMatches"))||0;
+
+let wallContactZ=false;
+let wallContactX=false;
+
+// STYLE GARAŻU
+
+const garageStyle=document.createElement("style");
+
+garageStyle.textContent=`
+
+#garagePanel{
+position:absolute;
+top:50%;
+left:50%;
+transform:translate(-50%,-50%);
+width:min(650px,94vw);
+max-height:90vh;
+overflow-y:auto;
+background:#101a2df5;
+border:2px solid #39adff;
+border-radius:18px;
+padding:20px;
+z-index:20;
+text-align:center;
+box-shadow:0 0 35px #39adff66;
+}
+
+#garagePanel h1{
+color:#39adff;
+}
+
+#garagePreview{
+width:100%;
+height:190px;
+background:linear-gradient(135deg,#182b49,#080e1c);
+border-radius:12px;
+overflow:hidden;
+}
+
+#garagePreview canvas{
+display:block;
+width:100%;
+height:100%;
+}
+
+#garageCars{
+display:grid;
+grid-template-columns:repeat(2,1fr);
+gap:10px;
+margin-top:15px;
+}
+
+.garageCar{
+background:#243651;
+border:1px solid #526b8b;
+border-radius:10px;
+padding:12px;
+color:white;
+cursor:pointer;
+}
+
+.garageCar.selected{
+border:2px solid #39adff;
+background:#164b78;
+}
+
+.garageCar.locked{
+opacity:.55;
+}
+
+#garagePanel button{
+background:#238de0;
+border:0;
+border-radius:8px;
+padding:11px 20px;
+color:white;
+font-weight:bold;
+cursor:pointer;
+margin-top:12px;
+}
+
+#garageMissions{
+background:#192942;
+padding:12px;
+border-radius:10px;
+margin-top:12px;
+text-align:left;
+}
+
+.garageProgress{
+height:9px;
+background:#333;
+border-radius:8px;
+overflow:hidden;
+margin:6px 0 12px;
+}
+
+.garageProgress div{
+height:100%;
+background:#39adff;
+}
+
+#goldenMission{
+color:#ffd700;
+}
+
+`;
+
+// DODAJ STYLE
+
+document.head.appendChild(garageStyle);
+
+// MENU GARAŻU
+
+
+// MENU GARAŻU
+
+const garagePanel = document.createElement("div");
+
+garagePanel.id = "garagePanel";
+garagePanel.style.display = "none";
+
+garagePanel.innerHTML = `
+
+<h1>🚗 TWÓJ GARAŻ</h1>
+
+<p>ODKRYWAJ I KOLEKCJONUJ SAMOCHODY!</p>
+
+<div id="garagePreview"></div>
+
+<h2 id="garageSelectedName">STARTER CAR</h2>
+
+<p id="garageSelectedStatus">DOSTĘPNY</p>
+
+<div id="garageCars"></div>
+
+<button onclick="openCustomization()">
+🎨 PERSONALIZACJA
+</button>
+
+<button onclick="openCosmeticShop()" style="
+display:block;width:100%;margin-top:8px;
+background:linear-gradient(135deg,#7b4ce0,#b34cff);
+border:1px solid #d6b8ff;">
+🛒 SKLEP PRZEDMIOTÓW
+</button>
+
+<button onclick="openLootCrates()" style="
+display:block;width:100%;margin-top:8px;
+background:linear-gradient(135deg,#bd7b20,#f2c94c);
+border:1px solid #ffe39a;color:#241600;">
+🎁 SKRZYNKI – 250 CP
+</button>
+
+<div id="garageMissions">
+
+<h3>🎯 TWOJE MISJE</h3>
+
+<p>⚽ Gole: <span id="garageGoalCount">0</span>/5</p>
+<div class="garageProgress">
+<div id="garageGoalBar"></div>
+</div>
+
+<p>🧱 Odbicia od ścian:
+<span id="garageWallCount">0</span>/10</p>
+<div class="garageProgress">
+<div id="garageWallBar"></div>
+</div>
+
+<p>🎮 Rozegrane mecze:
+<span id="garageMatchCount">0</span>/15</p>
+<div class="garageProgress">
+<div id="garageMatchBar"></div>
+</div>
+
+<p id="goldenMission">
+👑 SUPERSONIC LEGEND:
+<span id="garageSSL">NIEZDOBYTY</span>
+</p>
+
+</div>
+
+<button onclick="closeGarage()">
+ZAMKNIJ GARAŻ
+</button>
+
+`;
+
+document.body.appendChild(garagePanel);
+
+
+document.body.appendChild(garagePanel);
+
+// PODGLĄD 3D
+
+const previewScene=new THREE.Scene();
+
+previewScene.background=new THREE.Color(0x101a2d);
+
+const previewCamera=new THREE.PerspectiveCamera(
+45,500/190,.1,100
+);
+
+previewCamera.position.set(7,5,8);
+previewCamera.lookAt(0,1,0);
+
+const previewRenderer=new THREE.WebGLRenderer({
+antialias:true
+});
+
+previewRenderer.setPixelRatio(
+Math.min(devicePixelRatio,2)
+);
+
+previewRenderer.setSize(500,190);
+
+$("garagePreview").appendChild(
+previewRenderer.domElement
+);
+
+previewScene.add(new THREE.HemisphereLight(
+0xffffff,0x334466,2
+));
+
+const previewLight=new THREE.DirectionalLight(
+0xffffff,3
+);
+
+previewLight.position.set(5,10,5);
+
+previewScene.add(previewLight);
+
+const previewFloor=new THREE.Mesh(
+new THREE.PlaneGeometry(30,30),
+new THREE.MeshStandardMaterial({
+color:0x253650
+})
+);
+
+previewFloor.rotation.x=-Math.PI/2;
+
+previewScene.add(previewFloor);
+
+let previewCar=null;
+
+// SAMOCHODY
+
+const garageCars=[
+
+{
+id:"starter",
+name:"STARTER CAR",
+color:0x1595ff,
+requirement:"DOSTĘPNY OD POCZĄTKU",
+unlocked:()=>true
+},
+
+{
+id:"flame",
+name:"FLAME CAR",
+color:0xff2525,
+requirement:"ZDOBĄDŹ 5 GOLI",
+unlocked:()=>garageGoals>=5
+},
+
+{
+id:"neon",
+name:"NEON CAR",
+color:0xb12aff,
+requirement:"10 ODBIĆ OD ŚCIAN",
+unlocked:()=>garageWallHits>=10
+},
+
+{
+id:"shadow",
+name:"SHADOW CAR",
+color:0x171717,
+requirement:"ROZE GRAJ 15 MECZÓW",
+unlocked:()=>garageMatches>=15
+},
+
+
+{
+    id: "gold",
+    name: "SSL SUPERSONIC LEGEND",
+    color: 0xffd700,
+    requirement: "ZDOBĄDŹ SUPERSONIC LEGEND",
+    unlocked: () => rankPoints >= 800,
+    sslModel: true
+},
+
+
+{
+    id:"rainbow",
+    name:"🌈 RAINBOW CAR",
+    color:0xff00ff,
+    requirement:"ZDOBĄDŹ 100 GOLI",
+    unlocked:()=>garageGoals>=100
+},
+
+    {
+        id:"crate_octane",
+        name:"OCTANE",
+        color:0x1595ff,
+        requirement:"ZDOBĄDŹ ZE SKRZYNKI",
+        unlocked:()=>JSON.parse(localStorage.getItem("rocketCrateCars") || "[]").includes("OCTANE CAR"),
+        crateModel:"octane"
+    },
+    {
+        id:"crate_fennec",
+        name:"FENNEC",
+        color:0xffa52b,
+        requirement:"ZDOBĄDŹ ZE SKRZYNKI",
+        unlocked:()=>JSON.parse(localStorage.getItem("rocketCrateCars") || "[]").includes("FENNEC CAR"),
+        crateModel:"fennec"
+    }
+];
+
+// WYBRANE AUTO
+
+let selectedCar=
+localStorage.getItem("selectedGarageCar")||"starter";
+
+let garageOpen=false;
+
+// MODELE AUT ZE SKRZYNEK – sylwetki inspirowane Octane i Fennec.
+function applyCrateCarShape(targetCar, carType){
+    if (!targetCar || !targetCar.children || !targetCar.children[0]) return;
+    const body = targetCar.children[0];
+    const cabin = targetCar.children[1];
+    if (carType === "fennec") {
+        body.geometry = new THREE.BoxGeometry(3.75, 1.12, 4.8);
+        body.position.y = 1.02;
+        if (cabin) {
+            cabin.geometry = new THREE.BoxGeometry(2.85, 1.35, 2.85);
+            cabin.position.set(0, 2.12, 0.18);
+        }
+    } else {
+        body.geometry = new THREE.BoxGeometry(3.5, 1.0, 5.0);
+        body.position.y = 1;
+        if (cabin) {
+            cabin.geometry = new THREE.BoxGeometry(2.45, 1.12, 2.35);
+            cabin.position.set(0, 2.0, 0);
+        }
+    }
+}
+
+// PODGLĄD AUTA
+
+function updateGaragePreview(){
+
+if(previewCar){
+
+previewScene.remove(previewCar);
+
+}
+
+const data=garageCars.find(c=>c.id===selectedCar)
+||garageCars[0];
+
+previewCar=car.clone(true);
+
+if (data.crateModel) {
+    applyCrateCarShape(previewCar, data.crateModel);
+}
+
+previewCar.traverse(obj=>{
+
+if(obj.isMesh){
+
+obj.material=obj.material.clone();
+
+}
+
+});
+
+previewCar.children[0].material.color.setHex(
+data.color
+);
+
+previewCar.position.set(0,0,0);
+previewCar.rotation.y=-.5;
+
+previewScene.add(previewCar);
+
+$("garageSelectedName").textContent=data.name;
+
+$("garageSelectedStatus").textContent=
+data.unlocked()?
+"✅ ODBLOKOWANY":
+"🔒 "+data.requirement;
+
+}
+
+// ANIMACJA PODGLĄDU
+
+function animateGarage(){
+
+requestAnimationFrame(animateGarage);
+
+if(previewCar){
+
+previewCar.rotation.y+=.008;
+
+}
+
+previewRenderer.render(
+previewScene,
+previewCamera
+);
+
+}
+
+animateGarage();
+
+// WYBÓR AUTA
+
+function applyGarageCar(){
+
+const data=garageCars.find(c=>c.id===selectedCar);
+
+if(!data||!data.unlocked())return;
+
+if (data.crateModel) {
+    applyCrateCarShape(car, data.crateModel);
+} else {
+    applyCrateCarShape(car, "octane");
+}
+
+car.children[0].material.color.setHex(
+data.color
+);
+
+localStorage.setItem(
+"selectedGarageCar",
+selectedCar
+);
+
+updateGaragePreview();
+
+renderGarage();
+
+message("🚗 WYBRANO "+data.name+"!");
+
+}
+
+// LISTA AUT
+
+function renderGarage(){
+
+const container=$("garageCars");
+
+container.innerHTML="";
+
+garageCars.forEach(data=>{
+
+const unlocked=data.unlocked();
+
+const button=document.createElement("button");
+
+button.className="garageCar";
+
+if(!unlocked){
+
+button.classList.add("locked");
+
+}
+
+if(selectedCar===data.id){
+
+button.classList.add("selected");
+
+}
+
+button.innerHTML=`
+
+<div style="
+height:9px;
+background:#${data.color.toString(16).padStart(6,"0")};
+border-radius:8px;
+margin-bottom:9px">
+</div>
+
+<b>${data.name}</b>
+
+<br>
+
+<small>
+${unlocked?
+"✅ ODBLOKOWANY":
+"🔒 "+data.requirement}
+</small>
+
+`;
+
+button.onclick=()=>{
+
+if(!unlocked){
+
+message("🔒 WYKONAJ MISJĘ!");
+
+return;
+
+}
+
+selectedCar=data.id;
+
+applyGarageCar();
+
+};
+
+container.appendChild(button);
+
+});
+
+// POSTĘPY
+
+$("garageGoalCount").textContent=garageGoals;
+
+$("garageWallCount").textContent=garageWallHits;
+
+$("garageMatchCount").textContent=garageMatches;
+
+$("garageGoalBar").style.width=
+Math.min(100,garageGoals/5*100)+"%";
+
+$("garageWallBar").style.width=
+Math.min(100,garageWallHits/10*100)+"%";
+
+$("garageMatchBar").style.width=
+Math.min(100,garageMatches/15*100)+"%";
+
+$("garageSSL").textContent=
+rankPoints>=800?
+"ZDOBYTY! 👑":
+"NIEZDOBYTY";
+
+updateGaragePreview();
+
+}
+
+// OTWIERANIE GARAŻU
+
+function openGarage(){
+
+if(garageOpen)return;
+
+garageOpen=true;
+
+garagePanel.style.display="block";
+
+renderGarage();
+
+}
+
+// ZAMYKANIE GARAŻU
+
+function closeGarage(){
+
+garageOpen=false;
+
+garagePanel.style.display="none";
+
+}
+
+// KLAWISZ 1 I ESC
+
+window.addEventListener("keydown",e=>{
+
+if(e.key==="1"&&!e.repeat){
+
+if(garageOpen){
+
+closeGarage();
+
+}else{
+
+openGarage();
+
+}
+
+}
+
+if(e.key==="Escape"&&garageOpen){
+
+closeGarage();
+
+}
+
+});
+
+// LICZENIE MECZÓW
+
+let garageMatchCounted=false;
+
+const oldGarageNewGame=newGame;
+
+newGame=function(){
+
+garageMatchCounted=false;
+
+oldGarageNewGame();
+
+};
+
+// LICZENIE GOLI
+
+const oldGarageScore=score;
+
+score=function(team){
+
+if(team==="blue"&&!soloMode){
+
+garageGoals++;
+
+localStorage.setItem(
+"garageGoals",
+garageGoals
+);
+
+}
+
+oldGarageScore(team);
+
+if(garageOpen){
+
+renderGarage();
+
+}
+
+};
+
+// LICZENIE ODBIĆ OD ŚCIAN
+
+const oldGarageUpdateBall=updateBall;
+
+updateBall=function(dt){
+
+oldGarageUpdateBall(dt);
+
+const hitZ=Math.abs(ball.position.z)>=27.9;
+const hitX=Math.abs(ball.position.x)>=42.9;
+
+if(hitZ&&!wallContactZ){
+
+garageWallHits++;
+
+localStorage.setItem(
+"garageWallHits",
+garageWallHits
+);
+
+wallContactZ=true;
+
+}else if(!hitZ){
+
+wallContactZ=false;
+
+}
+
+if(hitX&&!wallContactX){
+
+garageWallHits++;
+
+localStorage.setItem(
+"garageWallHits",
+garageWallHits
+);
+
+wallContactX=true;
+
+}else if(!hitX){
+
+wallContactX=false;
+
+}
+
+if(garageOpen){
+
+renderGarage();
+
+}
+
+};
+
+// LICZENIE ZAKOŃCZONYCH MECZÓW
+
+const oldGarageAnimate=animate;
+
+animate=function(now){
+
+if(!soloMode&&time<=0&&!garageMatchCounted){
+
+garageMatchCounted=true;
+
+garageMatches++;
+
+localStorage.setItem(
+"garageMatches",
+garageMatches
+);
+
+if(garageOpen){
+
+renderGarage();
+
+}
+
+}
+
+oldGarageAnimate(now);
+
+};
+
+// AKTUALIZACJA PO ZMIANIE RANGI
+
+const oldUpdateRank=updateRank;
+
+updateRank=function(){
+
+oldUpdateRank();
+
+if(garageOpen){
+
+renderGarage();
+
+}
+
+};
+
+// SPRAWDZENIE WYBRANEGO AUTA
+
+if(!garageCars.some(c=>
+c.id===selectedCar&&c.unlocked()
+)){
+
+selectedCar="starter";
+
+}
+
+applyGarageCar();
+
+renderGarage();
+
+// GOTOWE
+
+console.log("ROCKET CAR 3D GARAGE LOADED");
+
+
+// ======================================
+// CZĘŚĆ 4 - CHAMPION MODE
+// ======================================
+
+// DANE CHAMPION MODE
+
+let championUnlocked =
+Number(localStorage.getItem("rocketChampionUnlocked"))||1;
+
+let championCP =
+Number(localStorage.getItem("rocketChampionCP"))||0;
+
+let championWins =
+Number(localStorage.getItem("rocketChampionWins"))||0;
+
+let championActive=false;
+let championLevel=1;
+
+let championTarget=0;
+let championMatchFinished=false;
+
+// STYLE CHAMPION MODE
+
+const championStyle=document.createElement("style");
+
+championStyle.textContent=`
+
+#championPanel{
+position:absolute;
+top:50%;
+left:50%;
+transform:translate(-50%,-50%);
+background:#11172df5;
+border:2px solid #b45cff;
+border-radius:18px;
+padding:25px;
+width:min(430px,92vw);
+max-height:85vh;
+overflow-y:auto;
+text-align:center;
+z-index:30;
+box-shadow:0 0 35px #8e38ff88;
+}
+
+#championPanel h1{
+color:#d39aff;
+margin:5px;
+}
+
+#championPanel button{
+background:linear-gradient(90deg,#8139df,#c15bff);
+color:white;
+border:0;
+border-radius:8px;
+padding:12px;
+margin:5px;
+font-weight:bold;
+cursor:pointer;
+}
+
+#championPanel button:disabled{
+opacity:.35;
+cursor:not-allowed;
+}
+
+#championHUD{
+position:absolute;
+top:55px;
+left:50%;
+transform:translateX(-50%);
+background:#17112be8;
+border:1px solid #b45cff;
+border-radius:10px;
+padding:10px 18px;
+text-align:center;
+display:none;
+z-index:4;
+white-space:nowrap;
+}
+
+#championResult{
+position:absolute;
+top:50%;
+left:50%;
+transform:translate(-50%,-50%);
+background:#17112bf5;
+border:2px solid #ffd34e;
+border-radius:16px;
+padding:25px;
+width:min(360px,90vw);
+text-align:center;
+display:none;
+z-index:31;
+}
+
+#championResult h1{
+color:#ffd34e;
+}
+
+#championResult button{
+background:#9d55ed;
+color:white;
+border:0;
+padding:12px 25px;
+border-radius:8px;
+margin-top:12px;
+}
+
+`;
+
+document.head.appendChild(championStyle);
+
+// POZIOMY
+
+const championChallenges=[
+
+{
+name:"PIERWSZY KROK",
+description:"WYGRAJ MECZ!",
+goals:1,
+reward:50
+},
+
+{
+name:"SZYBKI STRZAŁ",
+description:"ZDOBĄDŹ 2 GOLE!",
+goals:2,
+reward:75
+},
+
+{
+name:"MISTRZ ARENY",
+description:"ZDOBĄDŹ 3 GOLE!",
+goals:3,
+reward:100
+},
+
+{
+name:"AERIAL MASTER",
+description:"ZDOBĄDŹ 4 GOLE!",
+goals:4,
+reward:125
+},
+
+{
+name:"BOOST LEGEND",
+description:"ZDOBĄDŹ 2 GOLE!",
+goals:2,
+reward:150
+},
+
+{
+name:"DIAMENTOWY STRZAŁ",
+description:"ZDOBĄDŹ 5 GOLI!",
+goals:5,
+reward:175
+},
+
+{
+name:"SUPERSONIC",
+description:"ZDOBĄDŹ 6 GOLI!",
+goals:6,
+reward:200
+},
+
+{
+name:"CHAMPION RIVAL",
+description:"ZDOBĄDŹ 7 GOLI!",
+goals:7,
+reward:250
+},
+
+{
+name:"LEGENDARY",
+description:"ZDOBĄDŹ 8 GOLI!",
+goals:8,
+reward:300
+},
+
+{
+name:"ULTIMATE CHAMPION",
+description:"POKONAJ BOSS'A!",
+goals:3,
+reward:500
+}
+
+];
+
+// MENU
+
+const championPanel=document.createElement("div");
+
+championPanel.id="championPanel";
+championPanel.style.display="none";
+
+championPanel.innerHTML=`
+
+<h1>👑 CHAMPION MODE</h1>
+
+<p>UDOWODNIJ, ŻE JESTEŚ MISTRZEM!</p>
+
+<h2 id="championCP">💎 0 CP</h2>
+
+<p id="championWins">WYGRANE: 0</p>
+
+<div id="championLevels"></div>
+
+<button onclick="closeChampionMenu()">
+WRÓĆ DO GRY
+</button>
+
+`;
+
+document.body.appendChild(championPanel);
+
+// HUD
+
+const championHUD=document.createElement("div");
+
+championHUD.id="championHUD";
+
+championHUD.innerHTML=`
+
+👑 CHAMPION LEVEL
+<span id="championCurrent">1</span>
+
+<br>
+
+<span id="championObjective">
+ZDOBĄDŹ 1 GOLA!
+</span>
+
+`;
+
+document.body.appendChild(championHUD);
+
+// WYNIK
+
+const championResult=document.createElement("div");
+
+championResult.id="championResult";
+
+championResult.innerHTML=`
+
+<h1 id="championResultTitle">
+🏆 ZWYCIĘSTWO!
+</h1>
+
+<h2 id="championReward">+100 CP</h2>
+
+<p id="championDescription">
+ŚWIETNA GRA!
+</p>
+
+<button onclick="closeChampionResult()">
+DALEJ
+</button>
+
+`;
+
+document.body.appendChild(championResult);
+
+// PRZYCISK CHAMPION
+
+const championOpen=document.createElement("button");
+
+championOpen.id="championOpen";
+
+championOpen.textContent="👑 CHAMPION";
+
+championOpen.onclick=openChampionMenu;
+
+document.body.appendChild(championOpen);
+
+// RENDEROWANIE POZIOMÓW
+
+function renderChampionLevels(){
+
+const container=$("championLevels");
+
+container.innerHTML="";
+
+championChallenges.forEach((challenge,index)=>{
+
+const level=index+1;
+
+const unlocked=level<=championUnlocked;
+
+const button=document.createElement("button");
+
+button.style.display="block";
+button.style.width="100%";
+
+button.disabled=!unlocked;
+
+button.innerHTML=
+
+(unlocked?"🔓 ":"🔒 ")+
+level+". "+challenge.name+
+" | "+challenge.reward+" CP";
+
+button.onclick=()=>{
+
+startChampion(level);
+
+};
+
+container.appendChild(button);
+
+});
+
+$("championCP").textContent=
+"💎 "+championCP+" CP";
+
+$("championWins").textContent=
+"WYGRANE: "+championWins;
+
+}
+
+// OTWARCIE MENU
+
+function openChampionMenu(){
+
+championPanel.style.display="block";
+
+renderChampionLevels();
+
+}
+
+// ZAMKNIĘCIE MENU
+
+function closeChampionMenu(){
+
+championPanel.style.display="none";
+
+}
+
+// WYNIK
+
+function closeChampionResult(){
+
+championResult.style.display="none";
+
+openChampionMenu();
+
+}
+
+// ZAPIS
+
+function saveChampion(){
+
+localStorage.setItem(
+"rocketChampionUnlocked",
+championUnlocked
+);
+
+localStorage.setItem(
+"rocketChampionCP",
+championCP
+);
+
+localStorage.setItem(
+"rocketChampionWins",
+championWins
+);
+
+}
+
+// START WYZWANIA
+
+function startChampion(level){
+
+if(level>championUnlocked)return;
+
+championLevel=level;
+
+championTarget=
+championChallenges[level-1].goals;
+
+championActive=true;
+championMatchFinished=false;
+
+championPanel.style.display="none";
+championResult.style.display="none";
+
+ranked=false;
+soloMode=false;
+
+$("rankPanel").style.display="none";
+$("soloStatus").style.display="none";
+$("hud").style.display="flex";
+
+newGame();
+
+championActive=true;
+
+championHUD.style.display="block";
+
+$("championCurrent").textContent=level;
+
+$("championObjective").textContent=
+championChallenges[level-1].description;
+
+message("👑 CHAMPION LEVEL "+level+"!");
+
+resetChampionBoss();
+
+}
+
+// BOSS
+
+function resetChampionBoss(){
+
+enemy.visible=true;
+
+enemy.position.set(0,0,-17);
+
+enemy.rotation.set(0,0,0);
+
+botSpeed=0;
+
+}
+
+// AI BOSS'A
+
+function updateChampionBoss(dt){
+
+if(!championActive)return;
+
+if(championLevel!==10)return;
+
+let d=ball.position.clone().sub(enemy.position);
+
+d.y=0;
+
+let a=Math.atan2(d.x,d.z);
+
+let diff=Math.atan2(
+Math.sin(a-enemy.rotation.y),
+Math.cos(a-enemy.rotation.y)
+);
+
+enemy.rotation.y+=THREE.MathUtils.clamp(
+diff,-3.8*dt,3.8*dt
+);
+
+botSpeed=THREE.MathUtils.lerp(
+botSpeed,
+25,
+dt*3
+);
+
+enemy.position.addScaledVector(
+forward(enemy),botSpeed*dt
+);
+
+enemy.position.x=THREE.MathUtils.clamp(
+enemy.position.x,-42,42
+);
+
+enemy.position.z=THREE.MathUtils.clamp(
+enemy.position.z,-27,27
+);
+
+}
+
+// ZAKOŃCZENIE WYZWANIA
+
+function finishChampion(won){
+
+if(!championActive||championMatchFinished)return;
+
+championMatchFinished=true;
+
+championActive=false;
+
+championHUD.style.display="none";
+
+finished=true;
+
+if(won){
+
+const reward=
+championChallenges[championLevel-1].reward;
+
+championCP+=reward;
+
+championWins++;
+
+if(
+championLevel===championUnlocked&&
+championUnlocked<10
+){
+
+championUnlocked++;
+
+}
+
+saveChampion();
+
+$("championResultTitle").textContent=
+"👑 ZWYCIĘSTWO!";
+
+$("championReward").textContent=
+"💎 +"+reward+" CP";
+
+$("championDescription").textContent=
+"POZIOM "+championLevel+
+" UKOŃCZONY!";
+
+}else{
+
+$("championResultTitle").textContent=
+"💔 PRZEGRANA";
+
+$("championReward").textContent="+0 CP";
+
+$("championDescription").textContent=
+"SPRÓBUJ JESZCZE RAZ!";
+
+}
+
+championResult.style.display="block";
+
+}
+
+// KONTROLA WYNIKU
+
+function checkChampion(){
+
+if(!championActive||championMatchFinished)return;
+
+const target=championTarget;
+
+if(championLevel===10){
+
+if(blue>=target&&blue>orange){
+
+finishChampion(true);
+
+}else if(time<=0){
+
+finishChampion(false);
+
+}
+
+return;
+
+}
+
+if(blue>=target){
+
+finishChampion(true);
+
+}else if(time<=0){
+
+finishChampion(false);
+
+}
+
+}
+
+// KLAWISZ 4
+
+window.addEventListener("keydown",e=>{
+
+if(e.key==="4"&&!e.repeat){
+
+openChampionMenu();
+
+}
+
+});
+
+// AKTUALIZACJA BOSS'A
+
+const previousUpdateBot=updateBot;
+
+updateBot=function(dt){
+
+if(championActive&&championLevel===10){
+
+updateChampionBoss(dt);
+
+return;
+
+}
+
+previousUpdateBot(dt);
+
+};
+
+// AKTUALIZACJA WYNIKU
+
+const previousAnimate=animate;
+
+animate=function(now){
+
+if(championActive){
+
+checkChampion();
+
+}
+
+previousAnimate(now);
+
+};
+
+// RESET GRY
+
+const previousNewGame=newGame;
+
+newGame=function(){
+
+if(championActive){
+
+championActive=false;
+
+championHUD.style.display="none";
+
+}
+
+previousNewGame();
+
+};
+
+// ZAPIS I START
+
+saveChampion();
+
+renderChampionLevels();
+
+message("👑 CHAMPION MODE GOTOWY!");
+
+console.log("ROCKET CAR 3D CHAMPION UPDATE LOADED");
+
+// ======================================
+// KONIEC CZĘŚCI 4/4
+// ======================================
+
+// ==========================================
+// WORLD TOURNAMENT 2.0 - FIXED
+// ==========================================
+
+const tournamentStyle = document.createElement("style");
+
+tournamentStyle.textContent = `
+#tournamentOpen {
+ position:absolute;
+ top:120px;
+ left:80%;
+ transform:translateX(-50%);
+ z-index:8;
+ padding:12px 20px;
+ border:2px solid #ffd34e;
+ border-radius:10px;
+ background:#244c91;
+ color:white;
+ font-weight:bold;
+ cursor:pointer;
+}
+
+#tournamentMenu {
+ position:absolute;
+ top:50%;
+ left:50%;
+ transform:translate(-50%,-50%);
+ width:min(650px,94vw);
+ max-height:90vh;
+ overflow:auto;
+ padding:20px;
+ background:#101a2df5;
+ border:2px solid #ffd34e;
+ border-radius:16px;
+ text-align:center;
+ z-index:50;
+}
+
+#tournamentMenu h1 {color:#ffd34e}
+
+#tournamentMenu button {
+ padding:10px 18px;
+ margin:6px;
+ border:0;
+ border-radius:8px;
+ background:#287ed0;
+ color:white;
+ font-weight:bold;
+ cursor:pointer;
+}
+
+#tournamentBracket {
+ display:grid;
+ grid-template-columns:repeat(4,1fr);
+ gap:6px;
+ margin:15px 0;
+ text-align:left;
+}
+
+.tournamentRound {
+ background:#1b2c47;
+ padding:7px;
+ border-radius:7px;
+ font-size:11px;
+ overflow-wrap:anywhere;
+}
+
+.tournamentMatch {
+ background:#293d5c;
+ margin:7px 0;
+ padding:6px;
+ border-radius:5px;
+}
+
+.tournamentMatch.player {
+ border:1px solid #39adff;
+ background:#075b9d;
+}
+
+.tournamentMatch.winner {
+ color:#ffe45c;
+}
+
+#tournamentResult {
+ position:absolute;
+ top:50%;
+ left:50%;
+ transform:translate(-50%,-50%);
+ width:min(350px,90vw);
+ padding:22px;
+ background:#101a2df5;
+ border:2px solid #ffd34e;
+ border-radius:15px;
+ text-align:center;
+ z-index:55;
+}
+
+#tournamentResult h2 {color:#ffd34e}
+
+#tournamentResult button {
+ padding:10px 20px;
+ background:#287ed0;
+ color:white;
+ border:0;
+ border-radius:8px;
+ cursor:pointer;
+}
+`;
+
+document.head.appendChild(tournamentStyle);
+
+// ELEMENTY
+
+const tournamentButton = document.createElement("button");
+
+tournamentButton.id = "tournamentOpen";
+tournamentButton.textContent = "🏆 TOURNAMENT";
+document.body.appendChild(tournamentButton);
+
+const tournamentMenu = document.createElement("div");
+
+tournamentMenu.id = "tournamentMenu";
+tournamentMenu.style.display = "none";
+
+tournamentMenu.innerHTML = `
+<h1>🏆 WORLD TOURNAMENT</h1>
+<p>16 DRUŻYN • 4 RUNDY • 1 PUCHAR</p>
+<h2 id="tournamentTrophies">🏆 PUCHARY: 0</h2>
+<p id="tournamentInfo">Gotowy do turnieju?</p>
+<div id="tournamentBracket"></div>
+<button id="tournamentStart">ROZPOCZNIJ TURNIEJ</button>
+<button id="tournamentClose">ZAMKNIJ</button>
+`;
+
+document.body.appendChild(tournamentMenu);
+
+const tournamentResult = document.createElement("div");
+
+tournamentResult.id = "tournamentResult";
+tournamentResult.style.display = "none";
+
+tournamentResult.innerHTML = `
+<h2 id="tournamentResultTitle">🏆 WYNIK</h2>
+<h1 id="tournamentScore"></h1>
+<p id="tournamentDescription"></p>
+<button id="tournamentNext">DALEJ</button>
+`;
+
+document.body.appendChild(tournamentResult);
+
+// DANE
+
+const tournamentNames = [
+ "BLUE ROCKETS",
+ "FIRE DRAGONS",
+ "NEON WOLVES",
+ "SHADOW RIDERS",
+ "CYBER TITANS",
+ "GOLDEN EAGLES",
+ "THUNDER CARS",
+ "NIGHT HUNTERS",
+ "PHANTOM FC",
+ "STORM RACERS",
+ "RED LEGENDS",
+ "GALAXY TEAM",
+ "DARK KINGS",
+ "ICE WARRIORS",
+ "TURBO STARS",
+ "CHAMPION RIVALS"
+];
+
+const tournamentRoundNames = [
+ "1/8 FINAŁU",
+ "ĆWIERĆFINAŁ",
+ "PÓŁFINAŁ",
+ "WIELKI FINAŁ"
+];
+
+const tournamentRewards = [10,20,30,50];
+
+let tournamentTeams = [];
+let tournamentRound = 0;
+let tournamentPlayer = "BLUE ROCKETS";
+let tournamentOpponent = "";
+
+let tournamentActive = false;
+let tournamentWaiting = false;
+let tournamentResultVisible = false;
+
+let tournamentPendingWinners = [];
+
+let tournamentTrophies =
+ Number(localStorage.getItem("rocketTournamentTrophies")) || 0;
+
+let tournamentMatchToken = 0;
+
+// MENU
+
+function tournamentOpenMenu() {
+ tournamentMenu.style.display = "block";
+ tournamentResult.style.display = "none";
+ tournamentRender();
+}
+
+function tournamentCloseMenu() {
+ tournamentMenu.style.display = "none";
+}
+
+tournamentButton.addEventListener("click", tournamentOpenMenu);
+
+document.getElementById("tournamentClose")
+ .addEventListener("click", tournamentCloseMenu);
+
+// DRABINKA
+
+function tournamentRender() {
+
+ document.getElementById("tournamentTrophies").textContent =
+ "🏆 PUCHARY: " + tournamentTrophies;
+
+ const bracket = document.getElementById("tournamentBracket");
+
+ bracket.innerHTML = "";
+
+ let teams = tournamentTeams.length
+  ? [...tournamentTeams]
+  : [...tournamentNames];
+
+ for (let round = 0; round < 4; round++) {
+
+  const column = document.createElement("div");
+
+  column.className = "tournamentRound";
+
+  const heading = document.createElement("b");
+
+  heading.textContent = tournamentRoundNames[round];
+
+  column.appendChild(heading);
+
+  for (let i = 0; i < teams.length; i += 2) {
+
+   const match = document.createElement("div");
+
+   match.className = "tournamentMatch";
+
+   if (teams[i] === tournamentPlayer ||
+       teams[i+1] === tournamentPlayer) {
+    match.classList.add("player");
+   }
+
+   match.textContent =
+    teams[i] + " VS " + (teams[i+1] || "BYE");
+
+   column.appendChild(match);
+
+  }
+
+  bracket.appendChild(column);
+
+  teams = teams.filter((team,index) => index % 2 === 0);
+
+ }
+
+}
+
+// NOWY TURNIEJ
+
+function tournamentStart() {
+
+ tournamentTeams = [...tournamentNames];
+
+ tournamentRound = 0;
+
+ tournamentPlayer = "BLUE ROCKETS";
+
+ tournamentActive = true;
+ tournamentWaiting = false;
+ tournamentResultVisible = false;
+
+ tournamentPendingWinners = [];
+
+ tournamentMatchToken++;
+
+ tournamentMenu.style.display = "none";
+ tournamentResult.style.display = "none";
+
+ ranked = false;
+ soloMode = false;
+
+ $("rankPanel").style.display = "none";
+ $("soloStatus").style.display = "none";
+ $("hud").style.display = "flex";
+
+ tournamentStartMatch();
+
+}
+
+document.getElementById("tournamentStart")
+ .addEventListener("click", tournamentStart);
+
+// MECZ GRACZA
+
+function tournamentStartMatch() {
+
+ if (!tournamentActive) return;
+
+ const index = tournamentTeams.indexOf(tournamentPlayer);
+
+ if (index < 0) {
+  tournamentFinish(false);
+  return;
+ }
+
+ const opponentIndex =
+  index % 2 === 0 ? index + 1 : index - 1;
+
+ tournamentOpponent = tournamentTeams[opponentIndex];
+
+ if (!tournamentOpponent) {
+  tournamentFinish(false);
+  return;
+ }
+
+ tournamentMatchToken++;
+
+ tournamentWaiting = true;
+
+ tournamentResultVisible = false;
+
+ newGame();
+
+ finished = false;
+
+ $("message").textContent =
+  "🏆 " + tournamentRoundNames[tournamentRound];
+
+ tournamentRender();
+
+}
+
+// SPRAWDZANIE WYNIKU
+// Wywoływane bez dodatkowej pętli animacji.
+
+function tournamentCheckResult() {
+
+ if (!tournamentActive ||
+     !tournamentWaiting ||
+     !finished ||
+     tournamentResultVisible) return;
+
+ tournamentWaiting = false;
+
+ tournamentResultVisible = true;
+
+ const playerWon = blue > orange;
+
+ if (blue === orange) {
+
+  // Remis rozstrzygany w dodatkowej serii.
+  const winner = Math.random() < 0.5;
+
+  if (winner) {
+   blue++;
+  } else {
+   orange++;
+  }
+
+  $("bs").textContent = blue;
+  $("os").textContent = orange;
+ }
+
+ if (blue > orange) {
+  tournamentWin();
+ } else {
+  tournamentFinish(false);
+ }
+
+}
+
+// WYGRANA RUNDY
+
+function tournamentWin() {
+
+ const reward = tournamentRewards[tournamentRound];
+
+ rankPoints += reward;
+
+ updateRank();
+
+ const next = [];
+
+ for (let i = 0; i < tournamentTeams.length; i += 2) {
+
+  const a = tournamentTeams[i];
+  const b = tournamentTeams[i+1];
+
+  if (a === tournamentPlayer || b === tournamentPlayer) {
+
+   next.push(tournamentPlayer);
+
+  } else {
+
+   next.push(Math.random() < 0.5 ? a : b);
+
+  }
+
+ }
+
+ tournamentPendingWinners = next;
+
+ tournamentResult.style.display = "block";
+
+ document.getElementById("tournamentResultTitle").textContent =
+  "🏆 WYGRANA!";
+
+ document.getElementById("tournamentScore").textContent =
+  blue + " : " + orange;
+
+ document.getElementById("tournamentDescription").textContent =
+  "Pokonujesz " + tournamentOpponent +
+  ". Nagroda: +" + reward + " RP.";
+
+ document.getElementById("tournamentNext").textContent =
+  tournamentRound === 3 ? "ZDOBĄDŹ PUCHAR" : "NASTĘPNA RUNDA";
+
+ tournamentRender();
+
+}
+
+// DALEJ
+
+function tournamentAdvance() {
+
+ if (!tournamentActive || !tournamentResultVisible) return;
+
+ if (tournamentRound === 3) {
+
+  tournamentFinish(true);
+
+  return;
+
+ }
+
+ tournamentTeams = [...tournamentPendingWinners];
+
+ tournamentRound++;
+
+ tournamentResult.style.display = "none";
+
+ tournamentResultVisible = false;
+
+ tournamentStartMatch();
+
+}
+
+document.getElementById("tournamentNext")
+ .addEventListener("click", tournamentAdvance);
+
+// KONIEC TURNIEJU
+
+function tournamentFinish(won) {
+
+ tournamentActive = false;
+ tournamentWaiting = false;
+
+ finished = true;
+
+ tournamentResultVisible = true;
+
+ if (won) {
+
+  tournamentTrophies++;
+
+  localStorage.setItem(
+   "rocketTournamentTrophies",
+   tournamentTrophies
+  );
+
+  document.getElementById("tournamentResultTitle").textContent =
+   "👑 WORLD CHAMPION!";
+
+  document.getElementById("tournamentScore").textContent =
+   "🏆 ZDOBYŁEŚ PUCHAR!";
+
+  document.getElementById("tournamentDescription").textContent =
+   "Jesteś mistrzem World Tournament!";
+
+ } else {
+
+  document.getElementById("tournamentResultTitle").textContent =
+   "💔 KONIEC TURNIEJU";
+
+  document.getElementById("tournamentScore").textContent =
+   blue + " : " + orange;
+
+  document.getElementById("tournamentDescription").textContent =
+   "Przeciwnik wygrał. Spróbuj ponownie!";
+
+ }
+
+ document.getElementById("tournamentNext").textContent =
+  "NOWY TURNIEJ";
+
+ tournamentRender();
+
+}
+
+// OBSŁUGA PRZEGRANEJ I NOWEGO TURNIEJU
+
+document.getElementById("tournamentNext")
+ .addEventListener("click", function() {
+
+  if (!tournamentActive && tournamentResultVisible) {
+
+   tournamentResult.style.display = "none";
+
+   tournamentStart();
+
+  }
+
+ });
+
+// PODPIĘCIE DO ISTNIEJĄCEJ PĘTLI
+
+const tournamentPreviousAnimate = animate;
+
+animate = function(now) {
+
+ tournamentPreviousAnimate(now);
+
+ tournamentCheckResult();
+
+};
+
+// START
+
+tournamentRender();
+
+console.log("WORLD TOURNAMENT 2.0 READY");
+
+(function () {
+
+"use strict";
+
+const BP = {
+    season: "GALACTIC CHAMPIONS",
+    maxLevel: 50,
+    xpPerLevel: 1000,
+    premiumPrice: 500
+};
+
+let bpData = JSON.parse(localStorage.getItem("rocketGalaxyBattlePass") || "null") || {
+    xp: 0,
+    premium: false,
+    claimed: [],
+    goals: 0,
+    matches: 0,
+    wins: 0
+};
+
+const bpKey = "rocketGalaxyBattlePass";
+
+// ===== SEZONY TYGODNIOWE + ROTUJĄCE KARNETY =====
+const ROCKET_WEEKLY_SEASON = 7 * 24 * 60 * 60 * 1000;
+const ROCKET_WEEK_KEY_STORAGE = "rocketWeeklySeasonKey";
+
+function rocketGetWeekStart(date) {
+    const d = new Date(date);
+    d.setHours(0, 0, 0, 0);
+    const day = d.getDay(); // 0 = niedziela
+    d.setDate(d.getDate() - ((day + 6) % 7)); // poniedziałek
+    return d;
+}
+
+function rocketDateKey(date) {
+    return date.getFullYear() + "-" +
+        String(date.getMonth() + 1).padStart(2, "0") + "-" +
+        String(date.getDate()).padStart(2, "0");
+}
+
+const rocketNow = new Date();
+const rocketWeekStart = rocketGetWeekStart(rocketNow);
+const rocketCurrentWeekKey = rocketDateKey(rocketWeekStart);
+const rocketPreviousWeekKey = localStorage.getItem(ROCKET_WEEK_KEY_STORAGE);
+
+// Przy zmianie tygodnia resetujemy ranking i postęp karnetu.
+// Odebrane wcześniej nagrody pozostają w kolekcji gracza.
+if (rocketPreviousWeekKey && rocketPreviousWeekKey !== rocketCurrentWeekKey) {
+    rankPoints = rankPoints >= 800 ? 400 : 0; // SSL -> Champion, reszta -> Brąz
+    localStorage.setItem("rocketRankPoints", String(rankPoints));
+
+    bpData = {
+        xp: 0,
+        premium: false,
+        claimed: [],
+        goals: 0,
+        matches: 0,
+        wins: 0
+    };
+    localStorage.setItem(bpKey, JSON.stringify(bpData));
+}
+localStorage.setItem(ROCKET_WEEK_KEY_STORAGE, rocketCurrentWeekKey);
+if (typeof updateRank === "function") updateRank();
+
+// Każdy tydzień ma inny karnet i inną kolejność nagród.
+const rocketPassThemes = [
+    { name: "GALACTIC CHAMPIONS", short: "GALACTIC" },
+    { name: "NEBULA WARRIORS", short: "NEBULA" },
+    { name: "INFERNO RIDERS", short: "INFERNO" },
+    { name: "FROST LEGENDS", short: "FROST" },
+    { name: "CYBER STORM", short: "CYBER" },
+    { name: "COSMIC ELITE", short: "COSMIC" }
+];
+const rocketWeekSerial = Math.floor(rocketWeekStart.getTime() / ROCKET_WEEKLY_SEASON);
+const rocketThemeIndex = ((rocketWeekSerial % rocketPassThemes.length) + rocketPassThemes.length) % rocketPassThemes.length;
+BP.season = rocketPassThemes[rocketThemeIndex].name;
+const rocketRewardRotation = (rocketThemeIndex * 7) % 50;
+
+function rocketRotateRewards(list, offset) {
+    if (!offset) return;
+    const moved = list.splice(0, offset);
+    list.push(...moved);
+}
+
+function rocketUpdateSeasonTimer() {
+    const now = new Date();
+    const nextMonday = rocketGetWeekStart(now);
+    nextMonday.setDate(nextMonday.getDate() + 7);
+    const left = Math.max(0, nextMonday.getTime() - now.getTime());
+    const seconds = Math.floor(left / 1000);
+    const days = Math.floor(seconds / 86400);
+    const hours = Math.floor((seconds % 86400) / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    const secs = seconds % 60;
+    const timer = document.getElementById("weeklySeasonTimer");
+    const number = document.getElementById("weeklySeasonNumber");
+    if (timer) timer.textContent = days + "d " +
+        String(hours).padStart(2, "0") + ":" +
+        String(minutes).padStart(2, "0") + ":" +
+        String(secs).padStart(2, "0");
+    if (number) {
+        const firstMonday = rocketGetWeekStart(new Date(rocketWeekStart.getFullYear(), 0, 1));
+        const weekNo = Math.floor((rocketWeekStart.getTime() - firstMonday.getTime()) / ROCKET_WEEKLY_SEASON) + 1;
+        number.textContent = String(Math.max(1, weekNo));
+    }
+}
+rocketUpdateSeasonTimer();
+setInterval(rocketUpdateSeasonTimer, 1000);
+
+function bpSave() {
+    localStorage.setItem(bpKey, JSON.stringify(bpData));
+}
+
+function bpLevel() {
+    return Math.min(50, Math.floor(bpData.xp / 1000) + 1);
+}
+
+function bpProgress() {
+    if (bpLevel() === 50) return 100;
+    return (bpData.xp % 1000) / 10;
+}
+
+function bpMessage(s) {
+    if (typeof message === "function") message(s);
+}
+
+function bpAddXP(amount) {
+    if (bpLevel() >= 50) return;
+
+    const old = bpLevel();
+
+    bpData.xp = Math.min(50000, bpData.xp + amount);
+
+    bpSave();
+
+    if (bpLevel() > old) {
+        bpMessage("🌌 BATTLE PASS LEVEL " + bpLevel() + "!");
+    }
+
+    bpRender();
+}
+
+// FREE REWARDS
+
+const bpFreeRewards = [
+"100 GALAXY XP","BLUE COSMIC TRAIL","50 CHAMPION CP","NEBULA DECAL","PURPLE BOOST",
+"100 GALAXY XP","STAR WHEELS","BLUE ROCKET EFFECT","100 CHAMPION CP","NEBULA CAR",
+"STAR DECAL","150 GALAXY XP","CYBER WHEELS","PURPLE TRAIL","100 CHAMPION CP",
+"MOON BOOST","STAR EXPLOSION","200 GALAXY XP","SPACE DECAL","150 CHAMPION CP",
+"BLUE NEBULA WHEELS","COMET TRAIL","200 GALAXY XP","DIAMOND DECAL","200 CHAMPION CP",
+"GALAXY BOOST","STAR CAR COLOR","250 GALAXY XP","COSMIC WHEELS","SHADOW TRAIL",
+"250 CHAMPION CP","METEOR BOOST","300 GALAXY XP","NEON SPACE DECAL","300 CHAMPION CP",
+"BLACK HOLE TRAIL","STARLIGHT WHEELS","350 GALAXY XP","DIAMOND BOOST","400 CHAMPION CP",
+"SUPERNOVA DECAL","400 GALAXY XP","PURPLE EXPLOSION","500 CHAMPION CP","LEGENDARY TRAIL",
+"NEBULA WHEELS","500 GALAXY XP","STARLIGHT BOOST","750 CHAMPION CP","ULTIMATE GALAXY TITLE"
+];
+
+// PREMIUM REWARDS
+
+const bpPremiumRewards = [
+"50 CHAMPION CP","GOLD GALAXY TRAIL","100 GALAXY XP","PURPLE STAR WHEELS","100 CHAMPION CP",
+"METEOR DECAL","150 GALAXY XP","FIRE GALAXY BOOST","150 CHAMPION CP","SPACE LEGEND CAR",
+"200 GALAXY XP","DIAMOND WHEELS","200 CHAMPION CP","BLACK HOLE BOOST","250 GALAXY XP",
+"GOLDEN STAR DECAL","250 CHAMPION CP","SUPERNOVA TRAIL","300 GALAXY XP","NEON GALAXY WHEELS",
+"300 CHAMPION CP","COMET EXPLOSION","350 GALAXY XP","CHAMPION SPACE DECAL","350 CHAMPION CP",
+"LEGENDARY BOOST","400 GALAXY XP","PURPLE DIAMOND WHEELS","400 CHAMPION CP","SHADOW GALAXY TRAIL",
+"450 GALAXY XP","GOLDEN METEOR DECAL","450 CHAMPION CP","STAR EXPLOSION","500 GALAXY XP",
+"NEBULA LEGEND WHEELS","500 CHAMPION CP","ULTIMATE BOOST","550 GALAXY XP","GALACTIC CHAMPION DECAL",
+"600 CHAMPION CP","BLACK HOLE EXPLOSION","650 GALAXY XP","SUPREME STAR WHEELS","700 CHAMPION CP",
+"SUPERSONIC TRAIL","750 GALAXY XP","LEGENDARY GALAXY BOOST","1000 CHAMPION CP","GALACTIC LEGEND CAR"
+];
+
+rocketRotateRewards(bpFreeRewards, rocketRewardRotation);
+rocketRotateRewards(bpPremiumRewards, (rocketRewardRotation * 3) % 50);
+
+function bpClaimed(track, level) {
+    return bpData.claimed.includes(track + "-" + level);
+}
+
+function bpUnlockGarageCar(id) {
+
+    if (typeof garageCars === "undefined") return;
+
+    const cars = {
+        bpNebula: {
+            name: "NEBULA CAR",
+            color: 0x9b35ff,
+            requirement: "BATTLE PASS LEVEL 10 FREE"
+        },
+        bpSpace: {
+            name: "SPACE LEGEND",
+            color: 0x171044,
+            requirement: "BATTLE PASS PREMIUM LEVEL 10"
+        },
+        bpGalaxy: {
+            name: "GALACTIC LEGEND",
+            color: 0xffd700,
+            requirement: "BATTLE PASS PREMIUM LEVEL 50"
+        }
+    };
+
+    const data = cars[id];
+
+    if (!data || garageCars.some(c => c.id === id)) return;
+
+    garageCars.push({
+        id,
+        name: data.name,
+        color: data.color,
+        requirement: data.requirement,
+        unlocked: () => bpData.claimed.includes(
+            id === "bpNebula" ? "free-10" :
+            id === "bpSpace" ? "premium-10" :
+            "premium-50"
+        )
+    });
+}
+
+function bpApplyReward(reward, track, level) {
+
+    const xp = reward.match(/^(\d+) GALAXY XP$/);
+
+    if (xp) {
+        bpData.xp = Math.min(50000, bpData.xp + Number(xp[1]) * 10);
+    }
+
+    const cp = reward.match(/^(\d+) CHAMPION CP$/);
+
+    if (cp && typeof championCP !== "undefined") {
+        championCP += Number(cp[1]);
+        if (typeof saveChampion === "function") saveChampion();
+        if (typeof renderChampionLevels === "function") renderChampionLevels();
+    }
+
+    if (reward === "NEBULA CAR") bpUnlockGarageCar("bpNebula");
+    if (reward === "SPACE LEGEND CAR") bpUnlockGarageCar("bpSpace");
+    if (reward === "GALACTIC LEGEND CAR") bpUnlockGarageCar("bpGalaxy");
+
+    const collection = JSON.parse(
+        localStorage.getItem("rocketGalaxyCollection") || "[]"
+    );
+
+    collection.push({ reward, track, level });
+
+    localStorage.setItem(
+        "rocketGalaxyCollection",
+        JSON.stringify(collection)
+    );
+
+    if (typeof renderGarage === "function" &&
+        typeof garageOpen !== "undefined" && garageOpen) {
+        renderGarage();
+    }
+}
+
+function bpClaim(track, level) {
+
+    if (level > bpLevel()) {
+        bpMessage("🔒 NAJPIERW ODBLOKUJ TEN POZIOM!");
+        return;
+    }
+
+    if (track === "premium" && !bpData.premium) {
+        bpMessage("🔒 ODBLOKUJ PREMIUM!");
+        return;
+    }
+
+    const key = track + "-" + level;
+
+    if (bpData.claimed.includes(key)) return;
+
+    bpData.claimed.push(key);
+
+    const reward = track === "free"
+        ? bpFreeRewards[level - 1]
+        : bpPremiumRewards[level - 1];
+
+    bpApplyReward(reward, track, level);
+
+    bpSave();
+    bpRender();
+
+    bpMessage("🎁 ODEBRANO: " + reward);
+}
+
+// PREMIUM
+
+function bpBuyPremium() {
+
+    if (bpData.premium) return;
+
+    if (typeof championCP === "undefined" ||
+        championCP < BP.premiumPrice) {
+        bpMessage("❌ POTRZEBUJESZ 500 CHAMPION CP!");
+        return;
+    }
+
+    championCP -= BP.premiumPrice;
+
+    if (typeof saveChampion === "function") saveChampion();
+
+    bpData.premium = true;
+
+    bpSave();
+    bpRender();
+
+    bpMessage("🌌 PREMIUM ODBLOKOWANE!");
+}
+
+// MISSIONS
+
+const bpMissions = [
+    { name:"FIRST GOALS", description:"ZDOBĄDŹ 5 GOLI", target:5, reward:500, field:"goals" },
+    { name:"MATCH MASTER", description:"ROZE GRAJ 5 MECZÓW", target:5, reward:1000, field:"matches" },
+    { name:"GALAXY CHAMPION", description:"WYGRAJ 3 MECZE", target:3, reward:1500, field:"wins" }
+];
+
+function bpMissionProgress(m) {
+    return Math.min(bpData[m.field], m.target);
+}
+
+function bpMissionClaimed(i) {
+    return bpData.claimed.includes("mission-" + i);
+}
+
+function bpClaimMission(i) {
+
+    const m = bpMissions[i];
+
+    if (!m || bpMissionProgress(m) < m.target || bpMissionClaimed(i)) return;
+
+    bpData.claimed.push("mission-" + i);
+
+    bpAddXP(m.reward);
+
+    bpSave();
+    bpRender();
+
+    bpMessage("⭐ MISJA UKOŃCZONA!");
+}
+
+// STYLES
+
+const bpStyle = document.createElement("style");
+
+bpStyle.textContent = `
+#bpOpen{
+position:absolute;top:165px;left:80%;transform:translateX(-50%);
+z-index:9;background:linear-gradient(120deg,#5426ad,#a74bff);
+border:2px solid #d5a5ff;color:white;padding:12px 19px;
+border-radius:11px;font-weight:bold;cursor:pointer;
+box-shadow:0 0 18px #9a45ff77;
+}
+#bpMenu{
+position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+width:min(950px,96vw);height:min(88vh,850px);overflow:auto;
+z-index:60;display:none;background:#100d29;border:2px solid #a34aff;
+border-radius:17px;color:white;padding:16px;
+box-shadow:0 0 40px #8a35ff88;font-family:Arial;
+}
+#bpMenu h1{color:#dfbaff;text-align:center;margin:5px}
+#bpHero{
+background:linear-gradient(120deg,#261050,#100d29,#442079);
+border-radius:13px;padding:17px;margin-bottom:13px;border:1px solid #a34aff;
+}
+#bpHero h2{color:#f4d36a;margin:5px 0}
+#bpProgress{height:14px;background:#35244d;border-radius:10px;overflow:hidden;margin:9px 0}
+#bpProgressFill{height:100%;width:0%;background:linear-gradient(90deg,#793cff,#edb5ff);transition:width .3s}
+#bpTabs{display:flex;gap:8px;margin:12px 0}
+.bpTab{flex:1;padding:11px;background:#292044;color:white;border:1px solid #7652a9;border-radius:8px;cursor:pointer;font-weight:bold}
+.bpTab.active{background:#7139b7;border-color:#e0b5ff}
+#bpLevels{display:grid;grid-template-columns:repeat(5,1fr);gap:9px}
+.bpLevel{background:#201a3b;border:1px solid #574079;border-radius:9px;padding:9px 5px;text-align:center;min-height:145px}
+.bpLevel.unlocked{border-color:#b478ff;background:#30204c}
+.bpLevel.claimed{border-color:#51d8a1;background:#153b39}
+.bpLevel strong{color:#f3d37a;font-size:19px}
+.bpLevel .bpReward{font-size:11px;min-height:43px;margin:9px 0;overflow-wrap:anywhere}
+.bpLevel button{width:100%;padding:7px 3px;border:0;border-radius:6px;background:#8543cf;color:white;font-weight:bold;font-size:10px}
+.bpLevel button:disabled{opacity:.4;cursor:not-allowed}
+.bpLevel.claimed button{background:#208b68}
+#bpMissions{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:12px 0}
+.bpMission{background:#211b3c;border:1px solid #674b91;padding:10px;border-radius:9px;font-size:12px}
+.bpMission button{width:100%;padding:7px;background:#8245c6;border:0;border-radius:6px;color:white;margin-top:8px}
+#bpPremium{background:linear-gradient(120deg,#6e3a9d,#2e1858);padding:13px;border-radius:10px;margin:12px 0;text-align:center;border:1px solid #d0a1ff}
+#bpPremium button{padding:10px 20px;border:0;border-radius:7px;background:#e2b64b;color:#25132d;font-weight:bold}
+#bpCollection{background:#20183b;padding:12px;border-radius:10px;margin-top:12px;font-size:12px}
+.bpClose{width:100%;padding:12px;margin-top:15px;background:#58358e;color:white;border:0;border-radius:8px;font-weight:bold}
+@media(max-width:600px){
+#bpOpen{left:auto;right:5px;transform:none;top:185px;padding:8px;font-size:11px}
+#bpLevels{grid-template-columns:repeat(3,1fr);gap:5px}
+.bpLevel{min-height:135px}
+#bpMissions{grid-template-columns:1fr}
+#bpMenu{padding:9px}
+}
+`;
+
+document.head.appendChild(bpStyle);
+
+// MENU
+
+const bpButton = document.createElement("button");
+bpButton.id = "bpOpen";
+bpButton.textContent = "🌌 BATTLE PASS";
+document.body.appendChild(bpButton);
+
+const bpMenu = document.createElement("div");
+bpMenu.id = "bpMenu";
+
+bpMenu.innerHTML = `
+<h1 id="bpSeasonTitle">🌌 WEEKLY BATTLE PASS</h1>
+<div id="bpHero">
+<h2 id="bpSeasonHero">🚀 GALACTIC CHAMPIONS</h2>
+<p id="bpSeasonLabel">WEEKLY SEASON • 50 LEVELS</p>
+<div style="display:flex;justify-content:space-between">
+<b id="bpLevelText">LEVEL 1</b>
+<b id="bpXPText">0 XP</b>
+</div>
+<div id="bpProgress"><div id="bpProgressFill"></div></div>
+<small id="bpNextText">1000 XP DO NASTĘPNEGO POZIOMU</small>
+</div>
+<div id="bpPremium">
+<h3>⭐ PREMIUM PASS</h3>
+<p id="bpPremiumText">ODKRYJ 50 EKSKLUZYWNYCH NAGRÓD!</p>
+<button id="bpPremiumButton">ODBLOKUJ ZA 500 CP</button>
+</div>
+<h3>🎯 CODZIENNE MISJE SEZONU</h3>
+<div id="bpMissions"></div>
+<div id="bpTabs">
+<button class="bpTab active" id="bpFreeTab">FREE</button>
+<button class="bpTab" id="bpPremiumTab">PREMIUM</button>
+</div>
+<div id="bpLevels"></div>
+<div id="bpCollection">
+🎁 TWOJA KOLEKCJA
+<div id="bpCollectionCount">0 NAGRÓD</div>
+</div>
+<button class="bpClose" id="bpClose">ZAMKNIJ BATTLE PASS</button>
+`;
+
+document.body.appendChild(bpMenu);
+
+let bpCurrentTrack = "free";
+
+function bpRender() {
+
+const title = "🌌 " + BP.season + " BATTLE PASS";
+if ($("bpSeasonTitle")) $("bpSeasonTitle").textContent = title;
+if ($("bpSeasonHero")) $("bpSeasonHero").textContent = "🚀 " + BP.season;
+if ($("bpSeasonLabel")) $("bpSeasonLabel").textContent = "WEEKLY SEASON • 50 LEVELS • RESET W PONIEDZIAŁEK";
+
+const level = bpLevel();
+
+$("bpLevelText").textContent = "LEVEL " + level + " / 50";
+$("bpXPText").textContent = bpData.xp.toLocaleString("pl-PL") + " XP";
+$("bpProgressFill").style.width = bpProgress() + "%";
+
+$("bpNextText").textContent = level === 50
+    ? "🌌 MAKSYMALNY POZIOM!"
+    : Math.ceil(1000 - bpData.xp % 1000) + " XP DO NASTĘPNEGO POZIOMU";
+
+$("bpPremiumText").textContent = bpData.premium
+    ? "✅ PREMIUM ODBLOKOWANE!"
+    : "ODBLOKUJ DODATKOWE NAGRODY!";
+
+$("bpPremiumButton").textContent = bpData.premium
+    ? "PREMIUM AKTYWNE"
+    : "ODBLOKUJ ZA 500 CP";
+
+$("bpPremiumButton").disabled = bpData.premium;
+
+bpRenderMissions();
+bpRenderLevels();
+
+const collection = JSON.parse(
+    localStorage.getItem("rocketGalaxyCollection") || "[]"
+);
+
+$("bpCollectionCount").textContent =
+    collection.length + " ODEBRANYCH NAGRÓD";
+}
+
+function bpRenderLevels() {
+
+const container = $("bpLevels");
+container.innerHTML = "";
+
+const rewards = bpCurrentTrack === "free"
+    ? bpFreeRewards
+    : bpPremiumRewards;
+
+for (let i = 1; i <= 50; i++) {
+
+const unlocked = i <= bpLevel();
+const claimed = bpClaimed(bpCurrentTrack, i);
+
+const card = document.createElement("div");
+card.className = "bpLevel";
+
+if (unlocked) card.classList.add("unlocked");
+if (claimed) card.classList.add("claimed");
+
+const title = document.createElement("strong");
+title.textContent = "LVL " + i;
+
+const rewardText = document.createElement("div");
+rewardText.className = "bpReward";
+rewardText.textContent = rewards[i - 1];
+
+const button = document.createElement("button");
+
+button.textContent = claimed
+    ? "✓ ODEBRANO"
+    : unlocked
+    ? "ODBIERZ"
+    : "🔒 ZABLOKOWANE";
+
+button.disabled = !unlocked || claimed ||
+    (bpCurrentTrack === "premium" && !bpData.premium);
+
+button.onclick = () => bpClaim(bpCurrentTrack, i);
+
+card.append(title, rewardText, button);
+container.appendChild(card);
+}
+}
+
+function bpRenderMissions() {
+
+const container = $("bpMissions");
+container.innerHTML = "";
+
+bpMissions.forEach((mission, index) => {
+
+const progress = bpMissionProgress(mission);
+const claimed = bpMissionClaimed(index);
+
+const card = document.createElement("div");
+card.className = "bpMission";
+
+card.innerHTML = `
+<b>${mission.name}</b>
+<p>${mission.description}</p>
+<p>${progress} / ${mission.target}</p>
+<div style="height:7px;background:#44365d;border-radius:8px;overflow:hidden">
+<div style="height:100%;width:${progress/mission.target*100}%;background:#c080ff"></div>
+</div>
+<p>⭐ ${mission.reward} XP</p>
+`;
+
+const button = document.createElement("button");
+
+button.textContent = claimed ? "ODEBRANO" :
+    progress >= mission.target ? "ODBIERZ XP" : "W TRAKCIE";
+
+button.disabled = claimed || progress < mission.target;
+button.onclick = () => bpClaimMission(index);
+
+card.appendChild(button);
+container.appendChild(card);
+});
+}
+
+// TABS
+
+$("bpFreeTab").onclick = () => {
+bpCurrentTrack = "free";
+$("bpFreeTab").classList.add("active");
+$("bpPremiumTab").classList.remove("active");
+bpRenderLevels();
+};
+
+$("bpPremiumTab").onclick = () => {
+bpCurrentTrack = "premium";
+$("bpPremiumTab").classList.add("active");
+$("bpFreeTab").classList.remove("active");
+bpRenderLevels();
+};
+
+// OPEN / CLOSE
+
+function bpOpen() {
+bpMenu.style.display = "block";
+bpRender();
+}
+
+function bpClose() {
+bpMenu.style.display = "none";
+}
+
+bpButton.onclick = bpOpen;
+$("bpClose").onclick = bpClose;
+$("bpPremiumButton").onclick = bpBuyPremium;
+
+window.addEventListener("keydown", e => {
+if (e.key.toLowerCase() === "b" && !e.repeat) {
+    if (bpMenu.style.display === "block") bpClose();
+    else bpOpen();
+}
+if (e.key === "Escape") bpClose();
+});
+
+// SCORE INTEGRATION
+
+const bpOldScore = score;
+
+score = function(team) {
+
+bpOldScore(team);
+
+if (team === "blue" && !soloMode) {
+    bpData.goals++;
+    bpSave();
+    bpAddXP(120);
+}
+
+if (bpMenu.style.display === "block") bpRender();
+};
+
+// MATCH INTEGRATION
+
+let bpMatchPaid = true;
+
+const bpOldNewGame = newGame;
+
+newGame = function() {
+bpMatchPaid = false;
+bpOldNewGame();
+};
+
+// MATCH REWARDS
+
+const bpOldAnimate = animate;
+
+animate = function(now) {
+
+bpOldAnimate(now);
+
+if (finished && !soloMode && !bpMatchPaid) {
+
+    bpMatchPaid = true;
+    bpData.matches++;
+
+    let reward = 250;
+
+    if (blue > orange) {
+        bpData.wins++;
+        reward = 500;
+    } else if (blue === orange) {
+        reward = 350;
+    }
+
+    bpSave();
+    bpAddXP(reward);
+
+    if (bpMenu.style.display === "block") bpRender();
+}
+};
+
+// START
+
+bpRender();
+
+console.log("🌌 GALACTIC BATTLE PASS SEASON 1 LOADED!");
+
+})();
+
+// ==========================================
+// GARAGE CUSTOMIZATION - GALACTIC BATTLE PASS
+// ==========================================
+
+(function () {
+"use strict";
+
+const STORAGE = "rocketEquippedCosmetics";
+
+let equipped = JSON.parse(
+    localStorage.getItem(STORAGE) || "{}"
+);
+
+let currentCategory = "DECALS";
+
+const categories = [
+    "CARS",
+    "DECALS",
+    "WHEELS",
+    "BOOST",
+    "TRAILS",
+    "EXPLOSIONS",
+    "COLORS",
+    "TITLES"
+];
+
+function saveEquipment() {
+    localStorage.setItem(STORAGE, JSON.stringify(equipped));
+}
+
+// ROZPOZNAWANIE NAGRÓD
+
+function getCategory(reward) {
+    // Najpierw sprawdź kategorię przypisaną bezpośrednio w sklepie.
+    // Dzięki temu każdy zakup trafia do dokładnie właściwej zakładki.
+    const shopItem = (typeof shopItems !== "undefined")
+        ? shopItems.find(item => item.reward === reward)
+        : null;
+    if (shopItem) return shopItem.category;
+
+    const r = String(reward || "").toUpperCase();
+
+    if (/GALAXY XP|CHAMPION CP/.test(r)) return null;
+    if (/CAR$/.test(r)) return "CARS";
+    if (/WHEEL/.test(r)) return "WHEELS";
+    if (/BOOST/.test(r)) return "BOOST";
+    if (/TRAIL/.test(r)) return "TRAILS";
+    if (/EXPLOSION/.test(r)) return "EXPLOSIONS";
+    if (/DECAL/.test(r)) return "DECALS";
+    if (/TITLE/.test(r)) return "TITLES";
+    if (/COLOR/.test(r)) return "COLORS";
+
+    return "DECALS";
+}
+
+function getInventory() {
+    const collection = JSON.parse(
+        localStorage.getItem("rocketGalaxyCollection") || "[]"
+    );
+
+    const collectionRewards = collection
+        .map(item => item && item.reward)
+        .filter(Boolean);
+
+    // Dodatkowo odczytaj zakupy ze sklepu. To zabezpiecza ekwipunek,
+    // nawet jeśli wcześniejszy zapis kolekcji był niepełny.
+    const ownedShopIds = JSON.parse(
+        localStorage.getItem("rocketShopOwnedItems") || "[]"
+    );
+    const shopRewards = (typeof shopItems !== "undefined")
+        ? shopItems
+            .filter(item => ownedShopIds.includes(item.id))
+            .map(item => item.reward)
+        : [];
+    const crateRewardsOwned = JSON.parse(
+        localStorage.getItem("rocketCrateOwnedRewards") || "[]"
+    );
+
+    return [...new Set([...collectionRewards, ...shopRewards, ...crateRewardsOwned])]
+        .filter(reward => getCategory(reward) !== null);
+}
+
+// STYLE
+
+const style = document.createElement("style");
+
+style.textContent = `
+#customizationPanel {
+    position:fixed;
+    inset:50% auto auto 50%;
+    transform:translate(-50%,-50%);
+    width:min(750px,95vw);
+    max-height:90vh;
+    overflow-y:auto;
+    padding:20px;
+    background:#101a2df8;
+    border:2px solid #39adff;
+    border-radius:16px;
+    color:white;
+    z-index:100;
+    text-align:center;
+    box-shadow:0 0 35px #39adff66;
+}
+
+#customizationPanel h1 {
+    color:#39adff;
+}
+
+#customCategories {
+    display:grid;
+    grid-template-columns:repeat(4,1fr);
+    gap:7px;
+    margin:15px 0;
+}
+
+.customTab {
+    padding:10px 4px;
+    background:#263c59;
+    color:white;
+    border:1px solid #526b8b;
+    border-radius:8px;
+    cursor:pointer;
+}
+
+.customTab.active {
+    background:#0879c7;
+    border:2px solid #62c5ff;
+}
+
+#customItems {
+    display:grid;
+    grid-template-columns:repeat(2,1fr);
+    gap:9px;
+}
+
+.customItem {
+    background:#1d304b;
+    border:1px solid #405b7c;
+    padding:12px;
+    border-radius:10px;
+}
+
+.customItem.equipped {
+    border:2px solid #36d69b;
+    background:#164536;
+}
+
+.customItem button {
+    background:#238de0;
+    color:white;
+    border:0;
+    padding:8px 15px;
+    border-radius:7px;
+    margin-top:8px;
+    cursor:pointer;
+    font-weight:bold;
+}
+
+.customItem button:disabled {
+    background:#208b68;
+}
+
+#customStatus {
+    color:#48dfa6;
+    margin:10px;
+}
+
+#customClose {
+    width:100%;
+    padding:12px;
+    background:#238de0;
+    border:0;
+    border-radius:8px;
+    color:white;
+    font-weight:bold;
+    margin-top:15px;
+    cursor:pointer;
+}
+
+@media(max-width:500px) {
+    #customCategories {
+        grid-template-columns:repeat(2,1fr);
+    }
+}
+`;
+
+document.head.appendChild(style);
+
+// MENU PERSONALIZACJI
+
+const panel = document.createElement("div");
+
+panel.id = "customizationPanel";
+panel.style.display = "none";
+
+panel.innerHTML = `
+    <h1>🎨 PERSONALIZACJA</h1>
+    <p>WYPOSAŻ SWOJE NAGRODY Z GALACTIC BATTLE PASS!</p>
+
+    <div id="customCategories"></div>
+
+    <h3 id="customCategoryTitle">DECALS</h3>
+
+    <div id="customStatus"></div>
+
+    <div id="customItems"></div>
+
+    <button id="customClose">ZAPISZ I WRÓĆ DO GARAŻU</button>
+`;
+
+document.body.appendChild(panel);
+
+// SKLEP KOSMETYKÓW ZA CP
+const shopItems = [
+    { id:"shop_decal_flame", name:"FLAME DECAL", reward:"FIRE DECAL", category:"DECALS", price:250, icon:"🔥", desc:"Ognista naklejka na karoserii." },
+    { id:"shop_decal_nebula", name:"NEBULA DECAL", reward:"NEBULA DECAL", category:"DECALS", price:350, icon:"🌌", desc:"Kosmiczna naklejka." },
+    { id:"shop_wheels_gold", name:"GOLD WHEELS", reward:"GOLD WHEELS", category:"WHEELS", price:400, icon:"🛞", desc:"Złote felgi." },
+    { id:"shop_wheels_neon", name:"NEON WHEELS", reward:"NEON WHEELS", category:"WHEELS", price:300, icon:"💠", desc:"Neonowe koła." },
+    { id:"shop_boost_fire", name:"FIRE BOOST", reward:"FIRE BOOST", category:"BOOST", price:500, icon:"🔥", desc:"Płomienny dopalacz." },
+    { id:"shop_boost_purple", name:"PURPLE BOOST", reward:"PURPLE BOOST", category:"BOOST", price:350, icon:"🟣", desc:"Fioletowy dopalacz." },
+    { id:"shop_trail_rainbow", name:"RAINBOW TRAIL", reward:"RAINBOW TRAIL", category:"TRAILS", price:450, icon:"🌈", desc:"Tęczowy ślad za autem." },
+    { id:"shop_trail_lightning", name:"LIGHTNING TRAIL", reward:"BLUE LIGHTNING TRAIL", category:"TRAILS", price:400, icon:"⚡", desc:"Elektryczny ślad." },
+    { id:"shop_explosion_solar", name:"SOLAR EXPLOSION", reward:"SOLAR EXPLOSION", category:"EXPLOSIONS", price:600, icon:"☀️", desc:"Słoneczny efekt eksplozji." },
+    { id:"shop_explosion_void", name:"VOID EXPLOSION", reward:"PURPLE VOID EXPLOSION", category:"EXPLOSIONS", price:650, icon:"🌀", desc:"Fioletowa eksplozja." },
+    { id:"shop_color_cyan", name:"CYBER CYAN", reward:"CYBER BLUE COLOR", category:"COLORS", price:300, icon:"🩵", desc:"Cyjanowy kolor nadwozia." },
+    { id:"shop_color_gold", name:"CHAMPION GOLD", reward:"CHAMPION GOLD COLOR", category:"COLORS", price:550, icon:"👑", desc:"Metaliczny złoty wygląd." },
+    { id:"shop_title_champion", name:"CHAMPION TITLE", reward:"CHAMPION TITLE", category:"TITLES", price:750, icon:"🏆", desc:"Tytuł dla prawdziwego mistrza." }
+];
+
+// SKRZYNKI ZA 250 CP
+const CRATE_PRICE = 250;
+const crateRewards = [
+    { reward:"OCTANE CAR", category:"CARS", rarity:"LEGENDARY", weight:5, icon:"🏎️", description:"Auto o sylwetce klasycznego Octane." },
+    { reward:"FENNEC CAR", category:"CARS", rarity:"LEGENDARY", weight:5, icon:"🚙", description:"Kanciaste auto w stylu Fennec." },
+    { reward:"FIRE BOOST", category:"BOOST", rarity:"RARE", weight:12, icon:"🔥", description:"Płomienny dopalacz." },
+    { reward:"PURPLE BOOST", category:"BOOST", rarity:"EPIC", weight:8, icon:"🟣", description:"Fioletowy dopalacz." },
+    { reward:"RAINBOW TRAIL", category:"TRAILS", rarity:"EPIC", weight:8, icon:"🌈", description:"Tęczowy ślad za autem." },
+    { reward:"BLUE LIGHTNING TRAIL", category:"TRAILS", rarity:"RARE", weight:12, icon:"⚡", description:"Elektryczny ślad." },
+    { reward:"SOLAR EXPLOSION", category:"EXPLOSIONS", rarity:"EPIC", weight:7, icon:"☀️", description:"Słoneczna eksplozja gola." },
+    { reward:"PURPLE VOID EXPLOSION", category:"EXPLOSIONS", rarity:"LEGENDARY", weight:4, icon:"🌀", description:"Eksplozja pustki." },
+    { reward:"CHAMPION TITLE", category:"TITLES", rarity:"LEGENDARY", weight:4, icon:"🏆", description:"Tytuł Champion." },
+    { reward:"FIRE DECAL", category:"DECALS", rarity:"COMMON", weight:15, icon:"🔥", description:"Ognista naklejka." },
+    { reward:"NEBULA DECAL", category:"DECALS", rarity:"RARE", weight:10, icon:"🌌", description:"Kosmiczna naklejka." },
+    { reward:"GOLD WHEELS", category:"WHEELS", rarity:"EPIC", weight:7, icon:"🛞", description:"Złote felgi." },
+    { reward:"NEON WHEELS", category:"WHEELS", rarity:"RARE", weight:10, icon:"💠", description:"Neonowe koła." },
+    { reward:"CYBER BLUE COLOR", category:"COLORS", rarity:"RARE", weight:10, icon:"🩵", description:"Cyjanowy kolor nadwozia." },
+    { reward:"CHAMPION GOLD COLOR", category:"COLORS", rarity:"EPIC", weight:6, icon:"👑", description:"Złoty kolor nadwozia." }
+];
+
+const cratePanel = document.createElement("div");
+cratePanel.id = "lootCratePanel";
+cratePanel.style.display = "none";
+cratePanel.innerHTML = `
+  <div class="crateHead">
+    <div><h1>🎁 CHAMPION CRATES</h1><p>Otwórz skrzynkę i zdobądź nowy przedmiot do garażu!</p></div>
+    <div class="crateWallet">💎 <span id="crateCPBalance">0</span> CP</div>
+  </div>
+  <div class="crateVisual" id="crateVisual">
+    <div class="crateBoxIcon">🎁</div><b>CHAMPION CRATE</b>
+    <small>LOSOWA NAGRODA • KOSMETYKI • SAMOCHODY</small>
+  </div>
+  <div class="crateRoulette" id="crateRoulette" aria-label="Losowanie nagrody">
+    <div class="roulettePointer"></div>
+    <div class="rouletteViewport">
+      <div class="rouletteTrack" id="rouletteTrack"></div>
+    </div>
+    <div class="roulettePointer roulettePointerBottom"></div>
+  </div>
+  <div class="rouletteHint">NAGRODA ZATRZYMA SIĘ NA ŚRODKU</div>
+  <div class="cratePrice">1 SKRZYNKA = <b>250 CP</b></div>
+  <button id="openCrateButton" class="crateOpenButton">🔓 OTWÓRZ SKRZYNKĘ – 250 CP</button>
+  <div id="crateResult" class="crateResult">Twoja nagroda pojawi się tutaj.</div>
+  <p class="crateFootnote">Duplikat przedmiotu zamieniany jest na 50 CP.</p>
+  <button id="crateClose">WRÓĆ DO GARAŻU</button>
+`;
+document.body.appendChild(cratePanel);
+
+const crateStyle = document.createElement("style");
+crateStyle.textContent = `
+#lootCratePanel{position:fixed;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:min(680px,94vw);max-height:90vh;overflow-y:auto;padding:20px;background:linear-gradient(145deg,#17152c,#34204d);color:#fff;border:2px solid #f3c65b;border-radius:18px;z-index:125;box-shadow:0 0 42px #f4bf4b66;text-align:center}
+#lootCratePanel h1{color:#ffe08a;margin:4px 0}
+.crateHead{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.crateHead p{color:#d5cbe6;margin:8px 0}
+.crateWallet{background:#49351a;border:1px solid #f3c65b;border-radius:10px;padding:10px 14px;color:#ffe08a;font-weight:bold}
+.crateVisual{margin:16px auto 10px;padding:22px 10px;border:1px solid #8063a3;border-radius:14px;background:radial-gradient(circle,#68448c,#201b38 70%);display:flex;flex-direction:column;gap:8px;align-items:center}
+.crateBoxIcon{font-size:76px;filter:drop-shadow(0 0 16px #ffcf63)}
+.crateVisual small{color:#d0c3e5}
+.cratePrice{margin:14px;color:#ffe08a;font-size:18px}
+.crateOpenButton,#crateClose{width:100%;border:0;border-radius:10px;padding:13px;font-weight:bold;cursor:pointer;color:#251900;background:linear-gradient(135deg,#f0bd45,#ffe69a)}
+.crateOpenButton:disabled{opacity:.55;cursor:not-allowed}
+#crateClose{margin-top:12px;color:white;background:#4d4770}
+.crateResult{min-height:72px;margin-top:14px;padding:14px;border:1px dashed #aa8bd0;border-radius:12px;background:#211a34;color:#fff}
+.crateResult.reveal{animation:crateReveal .55s ease;border-style:solid;border-color:#ffe08a}
+.crateResult .rewardName{display:block;font-size:22px;font-weight:900;margin:5px 0}
+.crateResult .rewardMeta{color:#d6c6ed;font-size:12px}
+.crateFootnote{color:#c6bad8;font-size:12px}
+.crateRoulette{display:none;position:relative;margin:18px 0 8px;padding:12px 0;background:linear-gradient(180deg,#0d1020,#17152a);border:1px solid #6f5b8d;border-radius:12px;overflow:hidden;box-shadow:inset 0 0 24px #0009}
+.crateRoulette.active{display:block}
+.rouletteViewport{overflow:hidden;width:100%;height:132px;position:relative}
+.rouletteViewport:before,.rouletteViewport:after{content:"";position:absolute;top:0;bottom:0;width:54px;z-index:2;pointer-events:none}
+.rouletteViewport:before{left:0;background:linear-gradient(90deg,#0d1020,transparent)}
+.rouletteViewport:after{right:0;background:linear-gradient(270deg,#0d1020,transparent)}
+.rouletteTrack{display:flex;align-items:center;gap:10px;height:100%;width:max-content;transform:translateX(0);will-change:transform}
+.rouletteCard{width:126px;height:108px;flex:0 0 126px;box-sizing:border-box;border:1px solid #65708c;border-bottom:4px solid #8a93a8;border-radius:8px;background:linear-gradient(160deg,#28324b,#171d30);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:#fff;text-align:center;padding:7px;overflow:hidden}
+.rouletteCard .rouletteIcon{font-size:30px;line-height:1}
+.rouletteCard .rouletteName{font-size:10px;font-weight:900;line-height:1.15;overflow-wrap:anywhere}
+.rouletteCard .rouletteRarity{font-size:9px;color:#d4d8e6;font-weight:bold}
+.rouletteCard.common{border-bottom-color:#aab2c3}
+.rouletteCard.rare{border-bottom-color:#46a8ff}
+.rouletteCard.epic{border-bottom-color:#b56aff}
+.rouletteCard.legendary{border-bottom-color:#ffc94f;box-shadow:inset 0 0 18px #ffbd3630}
+.roulettePointer{position:absolute;z-index:4;left:50%;top:0;transform:translateX(-50%);width:0;height:0;border-left:11px solid transparent;border-right:11px solid transparent;border-top:17px solid #ffe08a;filter:drop-shadow(0 2px 4px #000)}
+.roulettePointerBottom{top:auto;bottom:0;border-top:0;border-bottom:17px solid #ffe08a}
+.rouletteHint{display:none;color:#d7c6f0;font-size:10px;letter-spacing:2px;font-weight:900;margin:6px 0 10px}
+.rouletteHint.active{display:block}
+.crateRoulette.spinning .rouletteTrack{transition:none}
+.crateRoulette.finished{border-color:#ffdc76;box-shadow:0 0 24px #ffcf5a55,inset 0 0 24px #0009}
+@media(max-width:520px){.rouletteCard{width:108px;flex-basis:108px;height:100px}.rouletteViewport{height:120px}.rouletteViewport:before,.rouletteViewport:after{width:28px}}
+@keyframes crateReveal{0%{transform:scale(.88);opacity:.2}70%{transform:scale(1.04)}100%{transform:scale(1);opacity:1}}
+`;
+document.head.appendChild(crateStyle);
+
+function crateOwnedRewards(){return JSON.parse(localStorage.getItem("rocketCrateOwnedRewards")||"[]");}
+function refreshCrateBalance(){const node=document.getElementById("crateCPBalance");if(node)node.textContent=String(championCP||0);}
+function pickCrateReward(){
+    const total=crateRewards.reduce((sum,item)=>sum+item.weight,0);
+    let roll=Math.random()*total;
+    for(const item of crateRewards){roll-=item.weight;if(roll<=0)return item;}
+    return crateRewards[crateRewards.length-1];
+}
+function addCrateCarToGarage(reward){
+    if(reward==="OCTANE CAR"||reward==="FENNEC CAR"){
+        const cars=JSON.parse(localStorage.getItem("rocketCrateCars")||"[]");
+        if(!cars.includes(reward)){cars.push(reward);localStorage.setItem("rocketCrateCars",JSON.stringify(cars));}
+        if(typeof renderGarage==="function")renderGarage();
+    }
+}
+function grantCrateReward(item){
+    const owned=crateOwnedRewards();
+    if(owned.includes(item.reward)){
+        championCP+=50;
+        if(typeof saveChampion==="function")saveChampion();
+        return {duplicate:true};
+    }
+    owned.push(item.reward);
+    localStorage.setItem("rocketCrateOwnedRewards",JSON.stringify(owned));
+    const collection=JSON.parse(localStorage.getItem("rocketGalaxyCollection")||"[]");
+    if(!collection.some(entry=>entry&&entry.reward===item.reward)){
+        collection.push({reward:item.reward,category:item.category,track:"crate",level:0});
+        localStorage.setItem("rocketGalaxyCollection",JSON.stringify(collection));
+    }
+    addCrateCarToGarage(item.reward);
+    if(typeof renderGarage==="function")renderGarage();
+    if(typeof renderCustomization==="function")renderCustomization();
+    return {duplicate:false};
+}
+window.openLootCrates=function(){
+    if(typeof garageOpen!=="undefined"&&!garageOpen)openGarage();
+    panel.style.display="none";
+    shopPanel.style.display="none";
+    cratePanel.style.display="block";
+    document.getElementById("crateRoulette").classList.remove("active","spinning","finished");
+    document.getElementById("crateVisual").style.display="flex";
+    document.querySelector(".rouletteHint").classList.remove("active");
+    refreshCrateBalance();
+};
+function rarityClass(rarity){
+    return String(rarity||"COMMON").toLowerCase();
+}
+function createRouletteCard(item){
+    const card=document.createElement("div");
+    card.className="rouletteCard "+rarityClass(item.rarity);
+    const icon=document.createElement("div");
+    icon.className="rouletteIcon";
+    icon.textContent=item.icon;
+    const name=document.createElement("div");
+    name.className="rouletteName";
+    name.textContent=item.reward;
+    const rarity=document.createElement("div");
+    rarity.className="rouletteRarity";
+    rarity.textContent=item.rarity;
+    card.append(icon,name,rarity);
+    return card;
+}
+function buildRouletteStrip(winner){
+    const roulette=document.getElementById("crateRoulette");
+    const track=document.getElementById("rouletteTrack");
+    track.innerHTML="";
+    const winningIndex=48;
+    const entries=[];
+    for(let i=0;i<winningIndex;i++) entries.push(pickCrateReward());
+    entries.push(winner);
+    // Dalsze karty są poza widocznym obszarem, aby pasek wyglądał naturalnie.
+    for(let i=0;i<5;i++) entries.push(pickCrateReward());
+    entries.forEach(item=>track.appendChild(createRouletteCard(item)));
+    roulette.classList.add("active");
+    roulette.classList.remove("spinning","finished");
+    document.getElementById("crateVisual").style.display="none";
+    document.querySelector(".rouletteHint").classList.add("active");
+    return {roulette,track,winningIndex};
+}
+function spinRoulette(winner,onFinish){
+    const {roulette,track,winningIndex}=buildRouletteStrip(winner);
+    const viewport=roulette.querySelector(".rouletteViewport");
+    const card=track.children[winningIndex];
+    const cardWidth=card.getBoundingClientRect().width;
+    const styles=getComputedStyle(track);
+    const gap=parseFloat(styles.columnGap||styles.gap)||10;
+    const target=card.offsetLeft + cardWidth/2 - viewport.clientWidth/2;
+
+    track.style.transition="none";
+    track.style.transform="translateX(0)";
+    // Wymuś przeliczenie układu przed uruchomieniem animacji.
+    track.offsetHeight;
+
+    let completed=false;
+    let animationFrame=0;
+    const duration=7000;
+    const slowdownStartsAt=5000;
+    const startedAt=performance.now();
+
+    const finish=()=>{
+        if(completed)return;
+        completed=true;
+        if(animationFrame)cancelAnimationFrame(animationFrame);
+        track.style.transform=`translateX(${-target}px)`;
+        roulette.classList.remove("spinning");
+        roulette.classList.add("finished");
+        onFinish();
+    };
+
+    const animate=now=>{
+        if(completed)return;
+        const elapsed=Math.min(now-startedAt,duration);
+        let progress;
+
+        if(elapsed<=slowdownStartsAt){
+            // Pierwsze 5 sekund: stała prędkość.
+            progress=0.8*(elapsed/slowdownStartsAt);
+        }else{
+            // Ostatnie 2 sekundy: płynne, stopniowe wyhamowanie do zera.
+            const t=(elapsed-slowdownStartsAt)/(duration-slowdownStartsAt);
+            const eased=1.6*t-2.8*t*t+2.2*t*t*t;
+            progress=0.8+0.2*eased;
+        }
+
+        track.style.transform=`translateX(${-target*progress}px)`;
+        if(elapsed>=duration){
+            finish();
+        }else{
+            animationFrame=requestAnimationFrame(animate);
+        }
+    };
+
+    roulette.classList.add("spinning");
+    animationFrame=requestAnimationFrame(animate);
+}
+document.getElementById("openCrateButton").onclick=()=>{
+    if((championCP||0)<CRATE_PRICE){
+        document.getElementById("crateResult").textContent="❌ Masz za mało CP. Potrzebujesz 250 CP.";
+        return;
+    }
+    championCP-=CRATE_PRICE;
+    if(typeof saveChampion==="function")saveChampion();
+    refreshCrateBalance();
+
+    const button=document.getElementById("openCrateButton");
+    const result=document.getElementById("crateResult");
+    button.disabled=true;
+    button.textContent="🎰 LOSOWANIE NAGRODY...";
+    result.className="crateResult";
+    result.textContent="Powodzenia! Skrzynka losuje Twoją nagrodę...";
+    const winner=pickCrateReward();
+
+    spinRoulette(winner,()=>{
+        const outcome=grantCrateReward(winner);
+        result.className="crateResult reveal";
+        result.innerHTML=outcome.duplicate
+          ? `DUPLIKAT!<span class="rewardName">${winner.icon} ${winner.reward}</span><span class="rewardMeta">${winner.rarity} • +50 CP ZWROTU</span>`
+          : `🎉 NOWA NAGRODA!<span class="rewardName">${winner.icon} ${winner.reward}</span><span class="rewardMeta">${winner.rarity} • ${winner.category} • DODANO DO GARAŻU / PERSONALIZACJI</span>`;
+        refreshCrateBalance();
+        button.disabled=false;
+        button.textContent="🔓 OTWÓRZ KOLEJNĄ – 250 CP";
+    });
+};
+document.getElementById("crateClose").onclick=()=>{
+    cratePanel.style.display="none";
+    if(typeof garageOpen!=="undefined"&&garageOpen)garagePanel.style.display="block";
+    if(typeof renderGarage==="function")renderGarage();
+};
+
+const shopPanel = document.createElement("div");
+shopPanel.id = "cosmeticShopPanel";
+shopPanel.style.display = "none";
+shopPanel.innerHTML = `
+    <div class="shopHeader">
+      <div>
+        <h1>🛒 SKLEP GARAŻOWY</h1>
+        <p>Kupuj przedmioty za CP i używaj ich w personalizacji.</p>
+      </div>
+      <div class="shopWallet">💎 <span id="shopCPBalance">0</span> CP</div>
+    </div>
+    <div class="shopNotice">Zakupione przedmioty trafiają bezpośrednio do Twojej personalizacji.</div>
+    <div id="shopItems"></div>
+    <button id="shopClose">WRÓĆ DO GARAŻU</button>
+`;
+document.body.appendChild(shopPanel);
+
+const shopStyle = document.createElement("style");
+shopStyle.textContent = `
+#cosmeticShopPanel {
+  position:fixed; inset:50% auto auto 50%; transform:translate(-50%,-50%);
+  width:min(820px,95vw); max-height:90vh; overflow-y:auto; padding:20px;
+  background:linear-gradient(145deg,#111b31,#1c1640); color:#fff;
+  border:2px solid #a879ff; border-radius:18px; z-index:120;
+  box-shadow:0 0 38px #9b5cff77; text-align:center;
+}
+#cosmeticShopPanel h1 { color:#d5b5ff; margin:4px 0; }
+.shopHeader { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+.shopHeader p { color:#c4cce0; margin:8px 0; }
+.shopWallet { background:#30224e; border:1px solid #b68aff; border-radius:10px; padding:10px 14px; color:#ffe27a; font-weight:bold; white-space:nowrap; }
+.shopNotice { margin:12px 0; padding:10px; border-radius:9px; background:#172e42; color:#9fe6ff; font-size:13px; }
+#shopItems { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; text-align:left; }
+.shopCard { background:#202c48; border:1px solid #4d5e83; border-radius:12px; padding:13px; }
+.shopCard.owned { border-color:#3bd69a; background:#173b38; }
+.shopCardTop { display:flex; align-items:center; gap:10px; }
+.shopIcon { font-size:28px; width:38px; text-align:center; }
+.shopCard p { color:#b9c6dc; font-size:12px; min-height:28px; margin:8px 0; }
+.shopPrice { color:#ffe27a; font-weight:bold; }
+.shopCard button, #shopClose { width:100%; border:0; border-radius:8px; padding:10px; margin-top:9px; color:#fff; font-weight:bold; cursor:pointer; background:linear-gradient(135deg,#7446d2,#a34ce0); }
+.shopCard button:disabled { background:#267d60; cursor:default; }
+#shopClose { background:#31516f; margin-top:15px; }
+@media(max-width:520px) { #shopItems { grid-template-columns:1fr; } #cosmeticShopPanel { padding:13px; } }
+`;
+document.head.appendChild(shopStyle);
+
+function shopOwnedIds() {
+    return JSON.parse(localStorage.getItem("rocketShopOwnedItems") || "[]");
+}
+function updateShopWallet() {
+    const balance = document.getElementById("shopCPBalance");
+    if (balance) balance.textContent = String(championCP || 0);
+}
+function renderCosmeticShop() {
+    const container = document.getElementById("shopItems");
+    if (!container) return;
+    container.innerHTML = "";
+    const owned = shopOwnedIds();
+    updateShopWallet();
+
+    shopItems.forEach(item => {
+        const isOwned = owned.includes(item.id);
+        const card = document.createElement("div");
+        card.className = "shopCard" + (isOwned ? " owned" : "");
+        const top = document.createElement("div");
+        top.className = "shopCardTop";
+        const icon = document.createElement("span");
+        icon.className = "shopIcon";
+        icon.textContent = item.icon;
+        const titleWrap = document.createElement("div");
+        const title = document.createElement("b");
+        title.textContent = item.name;
+        const category = document.createElement("div");
+        category.style.cssText = "font-size:11px;color:#a9b9d4;margin-top:3px";
+        category.textContent = item.category;
+        titleWrap.append(title, category);
+        top.append(icon, titleWrap);
+
+        const desc = document.createElement("p");
+        desc.textContent = item.desc;
+        const price = document.createElement("div");
+        price.className = "shopPrice";
+        price.textContent = isOwned ? "✅ KUPIONO" : "💎 " + item.price + " CP";
+        const buy = document.createElement("button");
+        buy.textContent = isOwned ? "W KOLEKCJI" : "KUP PRZEDMIOT";
+        buy.disabled = isOwned;
+        buy.onclick = () => {
+            if ((championCP || 0) < item.price) {
+                if (typeof message === "function") message("❌ ZA MAŁO CP! Potrzebujesz " + item.price + " CP.");
+                return;
+            }
+            championCP -= item.price;
+            if (typeof saveChampion === "function") saveChampion();
+
+            const ids = shopOwnedIds();
+            ids.push(item.id);
+            localStorage.setItem("rocketShopOwnedItems", JSON.stringify(ids));
+
+            const collection = JSON.parse(localStorage.getItem("rocketGalaxyCollection") || "[]");
+            if (!collection.some(entry => entry.reward === item.reward)) {
+                collection.push({ reward:item.reward, category:item.category, track:"shop", level:0 });
+                localStorage.setItem("rocketGalaxyCollection", JSON.stringify(collection));
+            }
+
+            renderCosmeticShop();
+            if (typeof renderCustomization === "function") renderCustomization();
+            if (typeof message === "function") message("🛍️ KUPIONO: " + item.name + "! Przedmiot jest w personalizacji.");
+        };
+        card.append(top, desc, price, buy);
+        container.appendChild(card);
+    });
+}
+
+window.openCosmeticShop = function() {
+    if (typeof garageOpen !== "undefined" && !garageOpen) openGarage();
+    panel.style.display = "none";
+    cratePanel.style.display = "none";
+    shopPanel.style.display = "block";
+    renderCosmeticShop();
+};
+document.getElementById("shopClose").onclick = () => {
+    shopPanel.style.display = "none";
+    if (typeof garageOpen !== "undefined" && garageOpen) garagePanel.style.display = "block";
+    if (typeof renderGarage === "function") renderGarage();
+};
+
+// KATEGORIE
+
+function renderCategories() {
+    const container = document.getElementById("customCategories");
+    container.innerHTML = "";
+
+    categories.forEach(category => {
+        const button = document.createElement("button");
+
+        button.className = "customTab";
+        button.textContent = category;
+
+        if (category === currentCategory) {
+            button.classList.add("active");
+        }
+
+        button.onclick = () => {
+            currentCategory = category;
+            renderCustomization();
+        };
+
+        container.appendChild(button);
+    });
+}
+
+// WYPOSAŻANIE
+
+function equipItem(category, reward) {
+    equipped[category] = reward;
+    saveEquipment();
+
+    applyCosmetics();
+    renderCustomization();
+
+    message("✅ WYPOSAŻONO: " + reward);
+}
+
+function removeItem(category) {
+    delete equipped[category];
+
+    saveEquipment();
+    applyCosmetics();
+    renderCustomization();
+
+    message("PRZEDMIOT ZDJĘTY!");
+}
+
+// LISTA PRZEDMIOTÓW
+
+function renderCustomization() {
+    renderCategories();
+
+    const inventory = getInventory();
+
+    const items = inventory.filter(
+        reward => getCategory(reward) === currentCategory
+    );
+
+    document.getElementById("customCategoryTitle").textContent =
+        currentCategory;
+
+    const container = document.getElementById("customItems");
+    container.innerHTML = "";
+
+    document.getElementById("customStatus").textContent =
+        equipped[currentCategory]
+        ? "✅ AKTYWNY: " + equipped[currentCategory]
+        : "NIE WYPOSAŻONO PRZEDMIOTU";
+
+    if (!items.length) {
+        container.innerHTML =
+            "<p>🔒 BRAK ODEBRANYCH NAGRÓD W TEJ KATEGORII.</p>";
+        return;
+    }
+
+    // OPCJA ZDJĘCIA
+
+    const removeCard = document.createElement("div");
+    removeCard.className = "customItem";
+
+    removeCard.innerHTML = `
+        <b>❌ BRAK PRZEDMIOTU</b>
+        <p>Przywróć standardowy wygląd.</p>
+    `;
+
+    const removeButton = document.createElement("button");
+    removeButton.textContent = "ZDEJMIJ";
+
+    removeButton.onclick = () => removeItem(currentCategory);
+
+    removeCard.appendChild(removeButton);
+    container.appendChild(removeCard);
+
+    items.forEach(reward => {
+        const active = equipped[currentCategory] === reward;
+
+        const card = document.createElement("div");
+        card.className = "customItem";
+
+        if (active) card.classList.add("equipped");
+
+        const name = document.createElement("b");
+        name.textContent = reward;
+
+        const status = document.createElement("p");
+        status.textContent = active
+            ? "✅ WYPOSAŻONO"
+            : "🔓 ODBLOKOWANO";
+
+        const button = document.createElement("button");
+        button.textContent = active ? "AKTYWNE" : "WYPOSAŻ";
+
+        button.disabled = active;
+
+        button.onclick = () => {
+            if (currentCategory === "CARS") {
+                const carId = reward === "OCTANE CAR" ? "crate_octane"
+                    : reward === "FENNEC CAR" ? "crate_fennec" : null;
+                const garageEntry = carId && garageCars.find(entry => entry.id === carId);
+                if (garageEntry && garageEntry.unlocked()) {
+                    selectedCar = carId;
+                    applyGarageCar();
+                    message("🚗 WYBRANO " + garageEntry.name + "!");
+                } else {
+                    message("🔒 Najpierw zdobądź to auto ze skrzynki.");
+                }
+                return;
+            }
+            equipItem(currentCategory, reward);
+        };
+
+        card.append(name, status, button);
+        container.appendChild(card);
+    });
+}
+
+// OTWIERANIE PERSONALIZACJI
+// Ta funkcja zastępuje brakującą funkcję z garażu.
+
+window.openCustomization = function() {
+    if (typeof garageOpen !== "undefined" && !garageOpen) {
+        openGarage();
+    }
+
+    panel.style.display = "block";
+    renderCustomization();
+};
+
+// ZAMYKANIE
+
+document.getElementById("customClose").onclick = () => {
+    panel.style.display = "none";
+
+    if (typeof renderGarage === "function") {
+        renderGarage();
+    }
+};
+
+// KOLORY KOSMETYKÓW
+
+function cosmeticColor(name) {
+    const n = name.toUpperCase();
+
+    if (n.includes("GOLD") || n.includes("GOLDEN"))
+        return 0xffd700;
+
+    if (n.includes("PURPLE") || n.includes("NEBULA"))
+        return 0xb12aff;
+
+    if (n.includes("RED") || n.includes("FIRE"))
+        return 0xff3030;
+
+    if (n.includes("BLUE") || n.includes("COSMIC"))
+        return 0x1595ff;
+
+    if (n.includes("BLACK") || n.includes("SHADOW"))
+        return 0x171717;
+
+    if (n.includes("GREEN"))
+        return 0x20dd83;
+
+    return 0x8c65ff;
+}
+
+// WIZUALNE KOSMETYKI SAMOCHODU
+
+let cosmeticObjects = [];
+
+function clearCosmeticObjects() {
+    cosmeticObjects.forEach(object => {
+        car.remove(object);
+    });
+
+    cosmeticObjects = [];
+}
+
+function addCosmetic(object) {
+    car.add(object);
+    cosmeticObjects.push(object);
+}
+
+function applyCosmetics() {
+    if (typeof car === "undefined") return;
+
+    clearCosmeticObjects();
+
+    // DOMYŚLNY KOLOR SAMOCHODU
+
+    const selected = garageCars.find(
+        item => item.id === selectedCar
+    ) || garageCars[0];
+
+    car.children[0].material.color.setHex(
+        selected.color
+    );
+
+    // KOLOR NADWOZIA
+
+    if (equipped.COLORS) {
+        car.children[0].material.color.setHex(
+            cosmeticColor(equipped.COLORS)
+        );
+    }
+
+    // KOLOR KÓŁ
+
+    player.wheels.forEach(wheel => {
+        wheel.material.color.setHex(
+            equipped.WHEELS
+                ? cosmeticColor(equipped.WHEELS)
+                : 0x111111
+        );
+    });
+
+    // NAKLEJKA
+
+    if (equipped.DECALS) {
+        const decal = new THREE.Mesh(
+            new THREE.PlaneGeometry(1.9, 0.65),
+            new THREE.MeshStandardMaterial({
+                color: cosmeticColor(equipped.DECALS),
+                emissive: cosmeticColor(equipped.DECALS),
+                emissiveIntensity: 0.5,
+                side: THREE.DoubleSide
+            })
+        );
+
+        decal.rotation.x = -Math.PI / 2;
+        decal.position.set(0, 1.515, 0);
+
+        addCosmetic(decal);
+    }
+
+    // BOOST
+
+    if (equipped.BOOST) {
+        const flame = new THREE.Mesh(
+            new THREE.ConeGeometry(0.65, 2.4, 16),
+            new THREE.MeshBasicMaterial({
+                color: cosmeticColor(equipped.BOOST),
+                transparent: true,
+                opacity: 0.8
+            })
+        );
+
+        flame.rotation.x = Math.PI / 2;
+        flame.position.set(0, 0.8, -3.4);
+        flame.visible = false;
+
+        flame.userData.boostEffect = true;
+
+        addCosmetic(flame);
+    }
+
+    // ŚLAD ZA SAMOCHODEM
+
+    if (equipped.TRAILS) {
+        const trail = new THREE.Mesh(
+            new THREE.CylinderGeometry(
+                0.12, 0.7, 3.5, 16
+            ),
+            new THREE.MeshBasicMaterial({
+                color: cosmeticColor(equipped.TRAILS),
+                transparent: true,
+                opacity: 0.55
+            })
+        );
+
+        trail.rotation.x = Math.PI / 2;
+        trail.position.set(0, 0.5, -4.4);
+        trail.visible = false;
+
+        trail.userData.trailEffect = true;
+
+        addCosmetic(trail);
+    }
+
+}
+
+// AKTUALIZACJA EFEKTÓW
+
+function cosmeticAnimation() {
+    requestAnimationFrame(cosmeticAnimation);
+
+    if (typeof keys === "undefined") return;
+
+    cosmeticObjects.forEach(object => {
+        if (object.userData.boostEffect) {
+            object.visible = !!keys.shift;
+        }
+
+        if (object.userData.trailEffect) {
+            object.visible = !!keys.shift;
+        }
+    });
+}
+
+cosmeticAnimation();
+
+// EFEKT EKSPLOZJI PO GOLU
+
+let goalEffect = null;
+let goalEffectLife = 0;
+
+const originalScore = score;
+
+score = function(team) {
+    originalScore(team);
+
+    if (!equipped.EXPLOSIONS) return;
+
+    if (goalEffect) {
+        scene.remove(goalEffect);
+    }
+
+    const color = cosmeticColor(equipped.EXPLOSIONS);
+
+    goalEffect = new THREE.Mesh(
+        new THREE.SphereGeometry(1, 24, 24),
+        new THREE.MeshBasicMaterial({
+            color,
+            transparent: true,
+            opacity: 0.8,
+            wireframe: true
+        })
+    );
+
+    goalEffect.position.copy(ball.position);
+    scene.add(goalEffect);
+
+    goalEffectLife = 1.5;
+};
+
+// ANIMACJA EKSPLOZJI
+
+function goalExplosionAnimation() {
+    requestAnimationFrame(goalExplosionAnimation);
+
+    if (!goalEffect) return;
+
+    goalEffectLife -= 0.025;
+
+    goalEffect.scale.addScalar(0.18);
+    goalEffect.material.opacity =
+        Math.max(0, goalEffectLife / 1.5);
+
+    if (goalEffectLife <= 0) {
+        scene.remove(goalEffect);
+        goalEffect.geometry.dispose();
+        goalEffect.material.dispose();
+        goalEffect = null;
+    }
+}
+
+goalExplosionAnimation();
+
+// START
+
+applyCosmetics();
+
+console.log("🎨 GALACTIC GARAGE CUSTOMIZATION READY!");
+
+})();
+
+// ============================================
+// ROCKET CAR 3D - TRAINING MODE 1.0
+// ============================================
+
+(function () {
+"use strict";
+
+const trainingStyle = document.createElement("style");
+
+trainingStyle.textContent = `
+#trainingOpen {
+ position:absolute;
+ top:230px;
+ left:80%;
+ transform:translateX(-50%);
+ z-index:12;
+ padding:12px 19px;
+ border:2px solid #45e6ff;
+ border-radius:10px;
+ background:linear-gradient(120deg,#075b91,#4722a5);
+ color:white;
+ font-weight:bold;
+ cursor:pointer;
+}
+
+#trainingMenu {
+ position:absolute;
+ top:50%;
+ left:50%;
+ transform:translate(-50%,-50%);
+ width:min(650px,94vw);
+ max-height:90vh;
+ overflow:auto;
+ padding:20px;
+ background:#101a2df5;
+ border:2px solid #39caff;
+ border-radius:17px;
+ text-align:center;
+ z-index:110;
+ box-shadow:0 0 35px #39caff66;
+ color:white;
+}
+
+#trainingMenu h1 {color:#39caff}
+
+#trainingModes {
+ display:grid;
+ grid-template-columns:repeat(2,1fr);
+ gap:10px;
+ margin:18px 0;
+}
+
+.trainingMode {
+ background:#1e3555;
+ border:1px solid #3c78a9;
+ border-radius:10px;
+ padding:14px 7px;
+ color:white;
+ cursor:pointer;
+ font-weight:bold;
+}
+
+.trainingMode:hover {
+ background:#126da9;
+ border-color:#70d9ff;
+}
+
+#trainingHUD {
+ position:absolute;
+ top:105px;
+ left:50%;
+ transform:translateX(-50%);
+ background:#101a2dee;
+ border:2px solid #39caff;
+ border-radius:12px;
+ padding:12px 22px;
+ text-align:center;
+ display:none;
+ z-index:10;
+ min-width:230px;
+}
+
+#trainingHUD strong {
+ color:#39caff;
+ font-size:22px;
+}
+
+#trainingResult {
+ position:absolute;
+ top:50%;
+ left:50%;
+ transform:translate(-50%,-50%);
+ width:min(350px,90vw);
+ padding:22px;
+ background:#101a2df5;
+ border:2px solid #ffe45c;
+ border-radius:15px;
+ text-align:center;
+ display:none;
+ z-index:120;
+ color:white;
+}
+
+#trainingResult h1 {color:#ffe45c}
+
+#trainingResult button {
+ background:#168dd0;
+ border:0;
+ padding:11px 25px;
+ border-radius:8px;
+ color:white;
+ font-weight:bold;
+ cursor:pointer;
+}
+
+#trainingMenu .trainingClose {
+ background:#b33d55;
+ border:0;
+ padding:11px 25px;
+ border-radius:8px;
+ color:white;
+ font-weight:bold;
+ cursor:pointer;
+}
+
+@media(max-width:600px) {
+ #trainingOpen {
+  left:auto;
+  right:5px;
+  transform:none;
+  top:230px;
+  padding:9px;
+  font-size:11px;
+ }
+ #trainingModes {grid-template-columns:1fr}
+}
+`;
+
+document.head.appendChild(trainingStyle);
+
+// MENU
+
+const trainingButton = document.createElement("button");
+
+trainingButton.id = "trainingOpen";
+trainingButton.textContent = "🎯 TRAINING";
+document.body.appendChild(trainingButton);
+
+const trainingMenu = document.createElement("div");
+
+trainingMenu.id = "trainingMenu";
+trainingMenu.style.display = "none";
+
+trainingMenu.innerHTML = `
+<h1>🎯 TRAINING MODE</h1>
+
+<p>ROZWIJAJ SWOJE UMIEJĘTNOŚCI!</p>
+
+<h3>WYBIERZ TRENING</h3>
+
+<div id="trainingModes">
+
+<button class="trainingMode" data-mode="free">
+🏎️ FREE TRAINING
+<br><small>Swobodna jazda</small>
+</button>
+
+<button class="trainingMode" data-mode="aerial">
+🚀 AERIAL TRAINING
+<br><small>Strzały w powietrzu</small>
+</button>
+
+<button class="trainingMode" data-mode="airdribble">
+⚽ AIR DRIBBLE
+<br><small>Kontrola piłki w powietrzu</small>
+</button>
+
+<button class="trainingMode" data-mode="doubletap">
+🔄 DOUBLE TAP
+<br><small>Odbicia od ścian</small>
+</button>
+
+<button class="trainingMode" data-mode="pinch">
+💥 PINCH TRAINING
+<br><small>Mocne uderzenia</small>
+</button>
+
+<button class="trainingMode" data-mode="goalie">
+🛡️ GOALKEEPER
+<br><small>Trening obrony</small>
+</button>
+
+</div>
+
+<p id="trainingDescription">
+Wybierz ćwiczenie i rozpocznij trening!
+</p>
+
+<button class="trainingClose" id="trainingClose">
+ZAMKNIJ
+</button>
+`;
+
+document.body.appendChild(trainingMenu);
+
+// HUD
+
+const trainingHUD = document.createElement("div");
+
+trainingHUD.id = "trainingHUD";
+
+trainingHUD.innerHTML = `
+🎯 TRAINING MODE
+
+<br>
+
+<strong id="trainingName">FREE TRAINING</strong>
+
+<br>
+
+<span id="trainingObjective">Ćwicz swoje umiejętności!</span>
+
+<br>
+
+CZAS: <span id="trainingTime">60</span>s
+
+<br>
+
+TRAFIENIA: <span id="trainingHits">0</span>
+
+<br>
+
+PRÓBY: <span id="trainingAttempts">0</span>
+`;
+
+document.body.appendChild(trainingHUD);
+
+// WYNIK
+
+const trainingResult = document.createElement("div");
+
+trainingResult.id = "trainingResult";
+
+trainingResult.innerHTML = `
+<h1>🏆 TRENING UKOŃCZONY!</h1>
+
+<h2 id="trainingResultTitle">ŚWIETNA PRACA!</h2>
+
+<p id="trainingResultStats"></p>
+
+<button id="trainingAgain">JESZCZE RAZ</button>
+
+<button id="trainingBack">MENU</button>
+`;
+
+document.body.appendChild(trainingResult);
+
+// DANE
+
+const training = {
+ active:false,
+ mode:"free",
+ time:60,
+ hits:0,
+ attempts:0,
+ wallTouched:false,
+ aerialTouch:false,
+ maxBallHeight:0,
+ goalieSaved:false,
+ savedSolo:false,
+ savedRanked:false,
+ savedFinished:false,
+ savedEnemyVisible:true
+};
+
+const trainingModes = {
+
+free:{
+ name:"FREE TRAINING",
+ description:"Swobodnie jeździj i ćwicz mechaniki.",
+ objective:"ĆWICZ SWOJE UMIEJĘTNOŚCI"
+},
+
+aerial:{
+ name:"AERIAL TRAINING",
+ description:"Uderz piłkę w powietrzu i strzel gola.",
+ objective:"TRAF PIŁKĘ W POWIETRZU"
+},
+
+airdribble:{
+ name:"AIR DRIBBLE",
+ description:"Utrzymaj piłkę wysoko i strzel gola.",
+ objective:"STRZEL GOLA Z PIŁKĄ POWYŻEJ 4M"
+},
+
+doubletap:{
+ name:"DOUBLE TAP",
+ description:"Odbij piłkę od ściany i strzel gola.",
+ objective:"ODBICIE OD ŚCIANY + GOL"
+},
+
+pinch:{
+ name:"PINCH TRAINING",
+ description:"Wykonaj mocny strzał przekraczający 30 m/s.",
+ objective:"STRZAŁ POWYŻEJ 30 M/S"
+},
+
+goalie:{
+ name:"GOALKEEPER",
+ description:"Obroń swoją bramkę przed piłką.",
+ objective:"OBROŃ SWOJĄ BRAMKĘ"
+}
+
+};
+
+// ZNACZNIK CELU
+
+const trainingTarget = new THREE.Mesh(
+ new THREE.TorusGeometry(4,0.22,12,48),
+ new THREE.MeshBasicMaterial({
+  color:0x39caff,
+  transparent:true,
+  opacity:0.85
+ })
+);
+
+trainingTarget.rotation.y=Math.PI/2;
+trainingTarget.position.set(41,5,0);
+trainingTarget.visible=false;
+
+scene.add(trainingTarget);
+
+// MENU
+
+function openTrainingMenu() {
+
+ trainingMenu.style.display="block";
+ trainingResult.style.display="none";
+
+}
+
+function closeTrainingMenu() {
+
+ trainingMenu.style.display="none";
+
+}
+
+trainingButton.onclick=openTrainingMenu;
+
+document.getElementById("trainingClose").onclick=
+closeTrainingMenu;
+
+// RESET TRENINGU
+
+function trainingResetRound() {
+
+ reset();
+
+ training.wallTouched=false;
+ training.aerialTouch=false;
+ training.maxBallHeight=0;
+ training.goalieSaved=false;
+
+ if(training.mode==="goalie") {
+
+  car.position.set(-37,0,0);
+  car.rotation.set(0,Math.PI/2,0);
+
+  ball.position.set(-25,2.5,0);
+  bv.set(-17,0,0);
+
+ } else if(training.mode==="aerial") {
+
+  car.position.set(0,0,10);
+  car.rotation.set(0,0,0);
+
+  ball.position.set(7,8,0);
+  bv.set(0,0,0);
+
+ } else if(training.mode==="airdribble") {
+
+  car.position.set(0,0,10);
+  car.rotation.set(0,0,0);
+
+  ball.position.set(3,3,0);
+  bv.set(0,0,0);
+
+ } else if(training.mode==="doubletap") {
+
+  car.position.set(5,0,18);
+  car.rotation.set(0,0,0);
+
+  ball.position.set(15,4,0);
+  bv.set(0,0,0);
+
+ } else if(training.mode==="pinch") {
+
+  car.position.set(0,0,23);
+  car.rotation.set(0,0,0);
+
+  ball.position.set(5,2.5,26);
+  bv.set(0,0,0);
+
+ } else {
+
+  car.position.set(0,0,17);
+  car.rotation.set(0,Math.PI,0);
+
+ }
+
+}
+
+// START TRENINGU
+
+function startTraining(mode) {
+
+ if(!trainingModes[mode])return;
+
+ training.mode=mode;
+
+ training.active=true;
+
+ training.time=60;
+ training.hits=0;
+ training.attempts=0;
+
+ training.wallTouched=false;
+ training.aerialTouch=false;
+ training.maxBallHeight=0;
+ training.goalieSaved=false;
+
+ training.savedSolo=soloMode;
+ training.savedRanked=ranked;
+ training.savedFinished=finished;
+ training.savedEnemyVisible=enemy.visible;
+
+ soloMode=true;
+ ranked=false;
+ finished=false;
+
+ enemy.visible=false;
+
+ $("hud").style.display="none";
+ $("soloStatus").style.display="none";
+ $("rankPanel").style.display="none";
+ $("rankResult").style.display="none";
+
+ trainingMenu.style.display="none";
+ trainingResult.style.display="none";
+
+ trainingHUD.style.display="none";
+
+ $("trainingName").textContent=
+ trainingModes[mode].name;
+
+ $("trainingObjective").textContent=
+ trainingModes[mode].objective;
+
+ $("trainingTime").textContent=60;
+ $("trainingHits").textContent=0;
+ $("trainingAttempts").textContent=0;
+
+ trainingTarget.visible=mode!=="free"&&mode!=="goalie";
+
+ if(mode==="goalie") {
+  trainingTarget.position.set(-41,5,0);
+ } else {
+  trainingTarget.position.set(41,5,0);
+ }
+
+ trainingResetRound();
+
+
+
+}
+
+// PRZYCISKI TRYBÓW
+
+trainingMenu.querySelectorAll("[data-mode]").forEach(button=>{
+
+ button.addEventListener("click",()=>{
+
+  startTraining(button.dataset.mode);
+
+ });
+
+});
+
+// ZAKOŃCZENIE TRENINGU
+
+function finishTraining(success) {
+
+ if(!training.active)return;
+
+ training.active=false;
+
+ trainingTarget.visible=false;
+ trainingHUD.style.display="none";
+
+ finished=true;
+
+ trainingResult.style.display="block";
+
+ $("trainingResultTitle").textContent=
+ success?"🏆 SUKCES!":"⏱️ CZAS MINĄŁ!";
+
+ $("trainingResultStats").textContent=
+ "TRAFIENIA: "+training.hits+
+ " | PRÓBY: "+training.attempts+
+ " | POZOSTAŁO CZASU: "+
+ Math.max(0,Math.ceil(training.time))+"s";
+
+}
+
+// PONOWNA PRÓBA
+
+function restartTraining() {
+
+ trainingResult.style.display="none";
+
+ startTraining(training.mode);
+
+}
+
+document.getElementById("trainingAgain").onclick=
+restartTraining;
+
+document.getElementById("trainingBack").onclick=()=>{
+
+ trainingResult.style.display="none";
+
+ openTrainingMenu();
+
+};
+
+// ZAKOŃCZENIE I POWRÓT DO GRY
+
+function exitTraining() {
+
+ training.active=false;
+
+ trainingTarget.visible=false;
+
+ trainingHUD.style.display="none";
+ trainingMenu.style.display="none";
+ trainingResult.style.display="none";
+
+ soloMode=training.savedSolo;
+ ranked=training.savedRanked;
+ finished=training.savedFinished;
+
+ enemy.visible=training.savedEnemyVisible;
+
+ reset();
+
+ updateSoloHUD();
+
+ $("rankPanel").style.display=
+ ranked?"block":"none";
+
+ $("hud").style.display=
+ soloMode?"none":"flex";
+
+ message("POWRÓT DO GRY!");
+
+}
+
+// KLAWISZ 5
+
+window.addEventListener("keydown",e=>{
+
+ if(e.key==="5"&&!e.repeat) {
+
+  if(training.active) {
+   finishTraining(false);
+  } else {
+   openTrainingMenu();
+  }
+
+ }
+
+ if(e.key==="Escape"&&training.active) {
+
+  exitTraining();
+
+ }
+
+});
+
+// ZAPIS ORYGINALNEJ KOLIZJI
+
+const trainingOldHit=hit;
+
+hit=function(g,v,isPlayer) {
+
+ if(!training.active) {
+  return trainingOldHit(g,v,isPlayer);
+ }
+
+ if(
+  training.mode==="aerial"&&
+  isPlayer&&
+  ball.position.y>2.5
+ ) {
+  training.aerialTouch=true;
+ }
+
+ if(
+  training.mode==="goalie"&&
+  isPlayer&&
+  ball.position.distanceTo(car.position)<5
+ ) {
+
+  const before=bv.x;
+
+  trainingOldHit(g,v,isPlayer);
+
+  if(before<0&&bv.x>0&&!training.goalieSaved) {
+
+   training.goalieSaved=true;
+   training.hits++;
+
+   $("trainingHits").textContent=training.hits;
+
+   message("🛡️ ŚWIETNA OBRONA!");
+
+   trainingResetRound();
+
+   return;
+
+  }
+
+  return;
+
+ }
+
+ trainingOldHit(g,v,isPlayer);
+
+};
+
+// BLOKOWANIE NORMALNYCH GOLI
+
+const trainingOldScore=score;
+
+score=function(team) {
+
+ if(!training.active) {
+  return trainingOldScore(team);
+ }
+
+ training.attempts++;
+
+ let success=false;
+
+ const speedNow=bv.length();
+
+ switch(training.mode) {
+
+  case "free":
+   success=true;
+   break;
+
+  case "aerial":
+   success=training.aerialTouch;
+   break;
+
+  case "airdribble":
+   success=training.maxBallHeight>=4;
+   break;
+
+  case "doubletap":
+   success=training.wallTouched;
+   break;
+
+  case "pinch":
+   success=speedNow>=30;
+   break;
+
+  case "goalie":
+   success=false;
+   break;
+
+ }
+
+ $("trainingAttempts").textContent=training.attempts;
+
+ if(success) {
+
+  training.hits++;
+
+  $("trainingHits").textContent=training.hits;
+
+  message("🎯 CEL TRAFIONY! "+training.hits);
+
+  if(training.mode!=="free"&&training.hits>=5) {
+
+   finishTraining(true);
+
+  } else {
+
+   trainingResetRound();
+
+  }
+
+ } else {
+
+  message("❌ SPRÓBUJ JESZCZE RAZ!");
+
+  trainingResetRound();
+
+ }
+
+};
+
+// OBSŁUGA PIŁKI
+
+const trainingOldUpdateBall=updateBall;
+
+updateBall=function(dt) {
+
+ trainingOldUpdateBall(dt);
+
+ if(!training.active)return;
+
+ training.maxBallHeight=Math.max(
+  training.maxBallHeight,
+  ball.position.y
+ );
+
+ if(
+  Math.abs(ball.position.z)>=27.5||
+  Math.abs(ball.position.x)>=42
+ ) {
+
+  training.wallTouched=true;
+
+ }
+
+ if(training.mode==="goalie") {
+
+  // Piłka przekroczyła linię bramki.
+  // Normalne punktowanie jest zablokowane.
+
+  if(ball.position.x<-42) {
+
+   training.attempts++;
+
+   $("trainingAttempts").textContent=
+   training.attempts;
+
+   message("❌ BRAMKA NIEOBRONIONA!");
+
+   trainingResetRound();
+
+  }
+
+ }
+
+};
+
+// GŁÓWNA PĘTLA TRENINGU
+
+const trainingOldAnimate=animate;
+
+animate=function(now) {
+
+ trainingOldAnimate(now);
+
+ if(!training.active)return;
+
+ const dt=Math.min(
+  (now-training.lastTime||16)/1000,
+  .035
+ );
+
+ training.lastTime=now;
+
+ training.time-=dt;
+
+ $("trainingTime").textContent=
+ Math.max(0,Math.ceil(training.time));
+
+ trainingTarget.rotation.z+=dt*.5;
+
+ if(training.time<=0) {
+
+  finishTraining(training.mode==="free");
+
+ }
+
+};
+
+// START
+
+console.log("🎯 ROCKET CAR 3D TRAINING MODE LOADED!");
+
+})();
+
+// ==========================================
+// CZĘŚĆ 5 - PROFIL GRACZA (KLAWISZ 8)
+// ==========================================
+
+(function () {
+
+"use strict";
+
+// STATYSTYKI
+
+const profileKey = "rocketPlayerProfile";
+const playerIdKey = "rocketPlayerId";
+let playerId = localStorage.getItem(playerIdKey);
+if (!playerId) {
+    playerId = (window.crypto && crypto.randomUUID)
+        ? crypto.randomUUID().replace(/-/g, "")
+        : ("rc" + Date.now().toString(36) + Math.random().toString(36).slice(2));
+    localStorage.setItem(playerIdKey, playerId);
+}
+
+let profileData = JSON.parse(
+    localStorage.getItem(profileKey) || "null"
+) || {
+    matches: 0,
+    goals: 0,
+    highestRank: 0,
+    playerName: "GRACZ ROCKET CAR"
+};
+
+if (typeof profileData.playerName !== "string" || !profileData.playerName.trim()) {
+    profileData.playerName = "GRACZ ROCKET CAR";
+}
+
+function saveProfile() {
+    localStorage.setItem(
+        profileKey,
+        JSON.stringify(profileData)
+    );
+}
+
+// RANGI
+
+const profileRanks = [
+    "BRĄZ",
+    "SREBRO",
+    "ZŁOTO",
+    "DIAMENT",
+    "CHAMPION",
+    "GRAND CHAMPION I",
+    "GRAND CHAMPION II",
+    "GRAND CHAMPION III",
+    "SUPERSONIC LEGEND"
+];
+
+function getCurrentRank() {
+
+    let level = 0;
+
+    for (let i = 0; i < rankThresholds.length; i++) {
+        if (rankPoints >= rankThresholds[i]) {
+            level = i;
+        }
+    }
+
+    return level;
+}
+
+// STYLE
+
+const profileStyle = document.createElement("style");
+
+profileStyle.textContent = `
+#playerProfile {
+    position:absolute;
+    top:50%;
+    left:50%;
+    transform:translate(-50%,-50%);
+    width:min(520px,94vw);
+    max-height:90vh;
+    overflow-y:auto;
+    padding:22px;
+    background:#101a2df5;
+    border:2px solid #39adff;
+    border-radius:18px;
+    z-index:100;
+    display:none;
+    color:white;
+    text-align:center;
+    font-family:Arial;
+    box-shadow:0 0 35px #39adff66;
+}
+
+#playerProfile h1 {
+    color:#39adff;
+}
+
+#profileGrid {
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:10px;
+    margin:18px 0;
+}
+
+.profileStat {
+    background:#20334f;
+    border-radius:10px;
+    padding:15px 8px;
+}
+
+.profileStat strong {
+    display:block;
+    font-size:25px;
+    color:#39adff;
+    margin-top:7px;
+}
+
+#profileCar {
+    background:#20334f;
+    border-radius:12px;
+    padding:15px;
+    margin-top:12px;
+}
+
+#profileCarName {
+    color:#ffd34e;
+    font-size:22px;
+    font-weight:bold;
+}
+
+#profileRank {
+    font-size:25px;
+    font-weight:bold;
+    margin:10px;
+}
+#profileNameInput {
+    width:min(320px,100%);padding:11px 12px;margin:8px auto 4px;
+    border:1px solid #39adff;border-radius:8px;background:#20334f;
+    color:#fff;font-size:16px;text-align:center;outline:none;
+}
+#profileNameHint {display:block;margin-bottom:12px;color:#aabbd0;font-size:11px}
+
+#playerProfile small {
+    color:#aabbd0;
+}
+
+@media(max-width:600px) {
+    #playerProfile {
+        padding:14px;
+    }
+}
+`;
+
+document.head.appendChild(profileStyle);
+
+// OKNO PROFILU
+
+const profilePanel = document.createElement("div");
+
+profilePanel.id = "playerProfile";
+
+profilePanel.innerHTML = `
+    <h1>👤 PROFIL GRACZA</h1>
+
+    <h2 id="profilePlayerName">GRACZ ROCKET CAR</h2>
+    <label for="profileNameInput">NAZWA GRACZA</label><br>
+    <input id="profileNameInput" type="text" maxlength="24" value="GRACZ ROCKET CAR" autocomplete="off" placeholder="Wpisz nazwę gracza">
+    <small id="profileNameHint">Nazwa zapisuje się automatycznie.</small>
+
+    <div id="profileRank">BRĄZ</div>
+
+    <div id="profileGrid">
+
+        <div class="profileStat">
+            🎮 MECZE
+            <strong id="profileMatches">0</strong>
+        </div>
+
+        <div class="profileStat">
+            ⚽ STRZELONE GOLE
+            <strong id="profileGoals">0</strong>
+        </div>
+
+        <div class="profileStat">
+            💎 RANKING POINTS
+            <strong id="profileRP">0 RP</strong>
+        </div>
+
+        <div class="profileStat">
+            🏆 NAJWYŻSZA RUNGA
+            <strong id="profileHighest">BRĄZ</strong>
+        </div>
+
+    </div>
+
+    <div id="profileCar">
+        🚗 TWÓJ SAMOCHÓD
+        <p id="profileCarName">STARTER CAR</p>
+        <small>AKTUALNIE WYBRANY SAMOCHÓD</small>
+    </div>
+
+    <p style="color:#39adff;font-weight:bold">
+        🚀 TWOJA KARIЕRA ROCKET CAR 3D
+    </p>
+
+    <small>STATYSTYKI ZAPISYWANE AUTOMATYCZNIE</small>
+
+    <p style="color:#aaa">
+        NACIŚNIJ 8 LUB ESC, ABY ZAMKNĄĆ
+    </p>
+`;
+
+document.body.appendChild(profilePanel);
+
+// AKTUALIZACJA PROFILU
+
+function updatePlayerProfile() {
+
+    const currentRank = getCurrentRank();
+    const playerName = profileData.playerName || "GRACZ ROCKET CAR";
+    $("profilePlayerName").textContent = playerName;
+    const nameInput = $("profileNameInput");
+    if (nameInput && document.activeElement !== nameInput) nameInput.value = playerName;
+
+    if (currentRank > profileData.highestRank) {
+        profileData.highestRank = currentRank;
+        saveProfile();
+    }
+
+    $("profileMatches").textContent =
+        profileData.matches;
+
+    $("profileGoals").textContent =
+        profileData.goals;
+
+    $("profileRP").textContent =
+        rankPoints + " RP";
+
+    $("profileRank").textContent =
+        profileRanks[currentRank];
+
+    $("profileRank").style.color =
+        rankColors[currentRank];
+
+    $("profileHighest").textContent =
+        profileRanks[profileData.highestRank];
+
+    const selected = garageCars.find(
+        c => c.id === selectedCar
+    );
+
+    $("profileCarName").textContent =
+        selected ? selected.name : "STARTER CAR";
+}
+
+// ZMIANA NAZWY GRACZA – ZAPIS AUTOMATYCZNY
+$("profileNameInput").addEventListener("input", function() {
+    const cleanName = this.value.trim().slice(0, 24);
+    profileData.playerName = cleanName || "GRACZ ROCKET CAR";
+    $("profilePlayerName").textContent = profileData.playerName;
+    saveProfile();
+    if (window.rocketLeaderboardSync) window.rocketLeaderboardSync();
+});
+$("profileNameInput").addEventListener("change", function() {
+    if (!this.value.trim()) this.value = "GRACZ ROCKET CAR";
+    profileData.playerName = this.value.trim().slice(0, 24) || "GRACZ ROCKET CAR";
+    $("profilePlayerName").textContent = profileData.playerName;
+    saveProfile();
+    if (window.rocketLeaderboardSync) window.rocketLeaderboardSync();
+});
+
+// OTWIERANIE I ZAMYKANIE
+
+function togglePlayerProfile() {
+
+    const isOpen =
+        profilePanel.style.display === "block";
+
+    if (isOpen) {
+
+        profilePanel.style.display = "none";
+
+    } else {
+
+        updatePlayerProfile();
+
+        profilePanel.style.display = "block";
+
+    }
+}
+
+// KLAWISZE 8 I ESC
+
+window.addEventListener("keydown", function(e) {
+
+    if (e.key === "8" && !e.repeat) {
+
+        togglePlayerProfile();
+
+    }
+
+    if (
+        e.key === "Escape" &&
+        profilePanel.style.display === "block"
+    ) {
+
+        profilePanel.style.display = "none";
+
+    }
+
+});
+
+// LICZENIE GOLI
+
+const profileOldScore = score;
+
+score = function(team) {
+
+    if (team === "blue" && !soloMode) {
+
+        profileData.goals++;
+
+        saveProfile();
+
+    }
+
+    profileOldScore(team);
+
+    if (profilePanel.style.display === "block") {
+        updatePlayerProfile();
+    }
+
+};
+
+// LICZENIE MECZÓW
+
+let profileMatchCounted = false;
+
+const profileOldNewGame = newGame;
+
+newGame = function() {
+
+    profileMatchCounted = false;
+
+    profileOldNewGame();
+
+};
+
+// AKTUALIZACJA PO ZAKOŃCZENIU MECZU
+
+const profileOldAnimate = animate;
+
+animate = function(now) {
+
+    profileOldAnimate(now);
+
+    if (
+        finished &&
+        !soloMode &&
+        !profileMatchCounted
+    ) {
+
+        profileMatchCounted = true;
+
+        profileData.matches++;
+
+        saveProfile();
+
+    }
+
+    if (profilePanel.style.display === "block") {
+        updatePlayerProfile();
+    }
+
+};
+
+// AKTUALIZACJA PO ZMIANIE RANGI
+
+const profileOldUpdateRank = updateRank;
+
+updateRank = function() {
+
+    profileOldUpdateRank();
+
+    updatePlayerProfile();
+    if (window.rocketLeaderboardSync) window.rocketLeaderboardSync();
+
+};
+
+// AKTUALIZACJA PO ZMIANIE AUTA
+
+const profileOldApplyCar = applyGarageCar;
+
+applyGarageCar = function() {
+
+    profileOldApplyCar();
+
+    updatePlayerProfile();
+
+};
+
+// ZAPIS I START
+
+updatePlayerProfile();
+
+saveProfile();
+
+console.log("👤 PLAYER PROFILE LOADED!");
+
+})();
+
+
+
+</script>
+
+<style>
+#rocketLANButton{
+ position:fixed;top:210px;right:20px;z-index:999999;
+ padding:14px 20px;border:2px solid #8be5ff;border-radius:12px;
+ background:linear-gradient(90deg,#087ad8,#31c8ff);color:#fff;
+ font-size:16px;font-weight:bold;cursor:pointer;box-shadow:0 0 18px #168fff;
+}
+#rocketLANPanel{
+ display:none;position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);
+ width:min(390px,92vw);padding:22px;background:#101a2d;
+ border:2px solid #39adff;border-radius:18px;color:#fff;text-align:center;
+ z-index:1000000;box-shadow:0 10px 40px #0009;
+}
+#rocketLANPanel button,#rocketLANPanel input{
+ width:100%;padding:12px;margin:6px 0;border:0;border-radius:8px;
+ font-size:15px;box-sizing:border-box;
+}
+#rocketLANPanel button{background:#238de0;color:#fff;font-weight:bold;cursor:pointer}
+#rocketLANPanel button.secondary{background:#34465e}
+#rocketLANPanel input{background:#fff;color:#111;text-align:center;text-transform:uppercase}
+#rocketLANStatus{margin:12px 0;color:#8be5ff;font-weight:bold;min-height:22px}
+#rocketLANCode{font-size:26px;letter-spacing:5px;color:#ffe45c;font-weight:bold;margin:8px}
+</style>
+
+<button id="rocketLANButton">🌐 MULTIPLAYER</button>
+<div id="rocketLANPanel">
+ <h2>🌐 ROCKET CAR – LAN</h2>
+ <div id="rocketLANStatus">Łączenie z serwerem...</div>
+ <div id="rocketLANPlayers">Gracze: 0/2</div>
+ <div id="rocketLANCode"></div>
+ <button id="rocketLANQuick">SZYBKA GRA – ZNAJDŹ GRACZA</button>
+ <hr style="border-color:#34465e;margin:14px 0">
+ <button id="rocketLANCreate" class="secondary">UTWÓRZ POKÓJ Z KODEM</button>
+ <input id="rocketLANInput" maxlength="5" placeholder="WPISZ KOD POKOJU">
+ <button id="rocketLANJoin" class="secondary">DOŁĄCZ DO POKOJU</button>
+ <button id="rocketLANClose" class="secondary">ZAMKNIJ</button>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+
+<script>
+(() => {
+  // Nie zatrzymuj całego interfejsu, jeśli Socket.IO nie załadowało się
+  // (np. gdy ktoś otworzył index.html dwukrotnym kliknięciem zamiast przez serwer).
+  const socketReady = typeof window.io === "function";
+  const socket = socketReady
+    ? window.io()
+    : {
+        connected: false,
+        on: function(){},
+        emit: function(){},
+        disconnect: function(){}
+      };
+  const panel = document.getElementById("rocketLANPanel");
+  const statusEl = document.getElementById("rocketLANStatus");
+  const playersEl = document.getElementById("rocketLANPlayers");
+  const codeEl = document.getElementById("rocketLANCode");
+  const inputEl = document.getElementById("rocketLANInput");
+  const leaderboardButton = document.getElementById("leaderboardButton");
+  const leaderboardPanel = document.getElementById("leaderboardPanel");
+  const leaderboardRows = document.getElementById("leaderboardRows");
+  const leaderboardStatus = document.getElementById("leaderboardStatus");
+
+  function syncLeaderboardPlayer() {
+    if (!socket.connected) return;
+    const profile = JSON.parse(localStorage.getItem("rocketPlayerProfile") || "{}");
+    const id = localStorage.getItem("rocketPlayerId");
+    if (!id) return;
+    socket.emit("leaderboard:sync", {
+      id,
+      name: profile.playerName || "GRACZ ROCKET CAR",
+      rp: Number(localStorage.getItem("rocketRankPoints")) || 0
+    });
+  }
+  window.rocketLeaderboardSync = syncLeaderboardPlayer;
+
+  function renderLeaderboard(players) {
+    leaderboardRows.replaceChildren();
+    if (!Array.isArray(players) || players.length === 0) {
+      const row = document.createElement("tr");
+      const cell = document.createElement("td");
+      cell.colSpan = 4;
+      cell.textContent = "Brak zapisanych graczy. Zagraj w trybie rankingowym!";
+      row.appendChild(cell);
+      leaderboardRows.appendChild(row);
+      leaderboardStatus.textContent = "Na liście pojawią się gracze, którzy połączą się z serwerem.";
+      return;
+    }
+    players.forEach(player => {
+      const row = document.createElement("tr");
+      const place = document.createElement("td");
+      const name = document.createElement("td");
+      const rp = document.createElement("td");
+      const status = document.createElement("td");
+      place.textContent = player.place <= 3 ? ["🥇", "🥈", "🥉"][player.place - 1] : String(player.place);
+      name.textContent = player.name || "GRACZ ROCKET CAR";
+      rp.textContent = (Number(player.rp) || 0) + " RP";
+      status.textContent = player.online ? "● ONLINE" : "○ OFFLINE";
+      status.className = player.online ? "leaderboardOnline" : "leaderboardOffline";
+      row.append(place, name, rp, status);
+      leaderboardRows.appendChild(row);
+    });
+    leaderboardStatus.textContent = "Gracze: " + players.length + " • Ranking posortowany według RP";
+  }
+
+  leaderboardButton.addEventListener("click", () => {
+    leaderboardPanel.style.display = "block";
+    if (socket.connected) socket.emit("leaderboard:get");
+    else leaderboardStatus.textContent = "Brak połączenia z serwerem – ranking niedostępny.";
+  });
+  document.getElementById("leaderboardClose").addEventListener("click", () => {
+    leaderboardPanel.style.display = "none";
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape") leaderboardPanel.style.display = "none";
+  });
+  setInterval(() => {
+    const rankedGameActive = ranked && !soloMode && !finished;
+    leaderboardButton.style.display = rankedGameActive ? "block" : "none";
+    if (!rankedGameActive) leaderboardPanel.style.display = "none";
+  }, 250);
+
+  let roomCode = null;
+  let sendClock = 0;
+  let lastRemoteState = null;
+  let queuedGameState = null;
+
+  // Etykieta z nickiem przeciwnika. Każdy klient widzi wyłącznie nick
+  // drugiego gracza, ponieważ etykieta jest przypięta do zdalnego auta.
+  function createOpponentNameTag() {
+    const canvas = document.createElement("canvas");
+    canvas.width = 512;
+    canvas.height = 128;
+    const ctx = canvas.getContext("2d");
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.minFilter = THREE.LinearFilter;
+    const material = new THREE.SpriteMaterial({
+      map: texture,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false
+    });
+    const sprite = new THREE.Sprite(material);
+    sprite.position.set(0, 5.2, 0);
+    sprite.scale.set(8, 2, 1);
+    sprite.renderOrder = 20;
+    enemy.add(sprite);
+
+    function setName(value) {
+      const name = String(value || "GRACZ ROCKET CAR")
+        .replace(/[<>\\]/g, "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 24) || "GRACZ ROCKET CAR";
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = "rgba(8, 18, 35, 0.82)";
+      ctx.beginPath();
+      ctx.roundRect(12, 12, 488, 104, 24);
+      ctx.fill();
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = "#39adff";
+      ctx.stroke();
+      ctx.font = "bold 48px Arial";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#ffffff";
+      ctx.shadowColor = "#000000";
+      ctx.shadowBlur = 8;
+      ctx.fillText(name, 256, 65, 450);
+      ctx.shadowBlur = 0;
+      texture.needsUpdate = true;
+    }
+
+    setName("GRACZ ROCKET CAR");
+    sprite.visible = false;
+    return { sprite, setName };
+  }
+
+  const opponentNameTag = createOpponentNameTag();
+
+  window.rocketMP = {
+    active: false,
+    isHost: false,
+    role: null,
+    remoteSpeed: 0,
+    tick(dt) {
+      if (!this.active) return;
+
+      // Klient B odbiera pozycję piłki i wynik od hosta.
+      if (!this.isHost && queuedGameState) {
+        const s = queuedGameState;
+        if (s.ball && Array.isArray(s.ball.p)) {
+          ball.position.set(s.ball.p[0], s.ball.p[1], s.ball.p[2]);
+        }
+        if (s.ball && Array.isArray(s.ball.v)) {
+          bv.set(s.ball.v[0], s.ball.v[1], s.ball.v[2]);
+        }
+        if (Number.isFinite(s.blue)) {
+          blue = s.blue; $("bs").textContent = blue;
+        }
+        if (Number.isFinite(s.orange)) {
+          orange = s.orange; $("os").textContent = orange;
+        }
+        if (Number.isFinite(s.time)) time = s.time;
+        if (typeof s.finished === "boolean") finished = s.finished;
+      }
+
+      // Samochód przeciwnika jest aktualizowany przez wiadomość z sieci.
+      if (lastRemoteState && Array.isArray(lastRemoteState.p)) {
+        const p = lastRemoteState.p;
+        enemy.position.set(p[0], p[1], p[2]);
+        if (Array.isArray(lastRemoteState.r)) {
+          enemy.rotation.set(lastRemoteState.r[0], lastRemoteState.r[1], lastRemoteState.r[2]);
+        }
+        opponentNameTag.setName(lastRemoteState.name || "GRACZ ROCKET CAR");
+        opponentNameTag.sprite.visible = true;
+        enemy.visible = true;
+      }
+
+      // HOST prowadzi fizykę piłki. Najpierw aktualizujemy pozycję
+      // przeciwnika z sieci, potem wykrywamy zderzenia i liczymy ruch piłki.
+      // Gość wyłącznie odbiera stan piłki wysyłany przez hosta.
+      if (this.isHost && !finished) {
+        updateBall(dt);
+      }
+
+      // Wysyłamy stan około 20 razy na sekundę, nie w każdej klatce.
+      sendClock += dt;
+      if (sendClock >= 0.05 && socket.connected) {
+        sendClock = 0;
+        const currentProfile = JSON.parse(localStorage.getItem("rocketPlayerProfile") || "{}");
+        socket.emit("playerUpdate", {
+          p: [car.position.x, car.position.y, car.position.z],
+          r: [car.rotation.x, car.rotation.y, car.rotation.z],
+          name: currentProfile.playerName || "GRACZ ROCKET CAR"
+        });
+
+        // Host jest jedynym źródłem prawdy dla piłki, wyniku i czasu.
+        if (this.isHost) {
+          socket.emit("gameState", {
+            ball: {
+              p: [ball.position.x, ball.position.y, ball.position.z],
+              v: [bv.x, bv.y, bv.z]
+            },
+            blue, orange, time, finished
+          });
+        }
+      }
+    }
+  };
+
+  function setStatus(text) { statusEl.textContent = text; }
+  if (!socketReady) {
+    setStatus("❌ Otwórz grę przez http://localhost:3000 (nie przez plik index.html).");
+  }
+
+  function startMatch(data) {
+    window.rocketMP.active = true;
+    window.rocketMP.isHost = data.role === "host";
+    window.rocketMP.role = data.role;
+    roomCode = data.room || roomCode;
+
+    // Host usa o lado inicial azul; segundo jogador começa no lado oposto.
+    if (window.rocketMP.isHost) {
+      car.position.set(0, 0, 17);
+      car.rotation.set(0, Math.PI, 0);
+      enemy.position.set(0, 0, -17);
+      enemy.rotation.set(0, 0, 0);
+    } else {
+      car.position.set(0, 0, -17);
+      car.rotation.set(0, 0, 0);
+      enemy.position.set(0, 0, 17);
+      enemy.rotation.set(0, Math.PI, 0);
+    }
+
+    enemy.visible = true;
+    opponentNameTag.sprite.visible = false;
+    speed = 0;
+    vertical = 0;
+    jumps = 0;
+    bv.set(0, 0, 0);
+    window.rocketMP.remoteSpeed = 0;
+    previousRemotePosition = null;
+    previousRemoteTime = 0;
+    ball.position.set(0, 1.7, 0);
+
+    blue = 0; orange = 0; time = 120;
+    $("bs").textContent = "0";
+    $("os").textContent = "0";
+    $("timer").textContent = "02:00";
+    soloMode = false;
+    ranked = false;
+    finished = false;
+    replay = false;
+    $("rankPanel").style.display = "none";
+    $("rankResult").style.display = "none";
+    $("soloStatus").style.display = "none";
+    $("hud").style.display = "flex";
+    $("message").textContent = "🚀 MECZ ROZPOCZĘTY!";
+    $("message").style.display = "block";
+    mpHideAfterStart();
+  }
+
+  function mpHideAfterStart() {
+    setTimeout(() => {
+      if ($("message")) $("message").textContent = "";
+    }, 2200);
+    panel.style.display = "none";
+  }
+
+  document.getElementById("rocketLANButton").addEventListener("click", () => {
+    panel.style.display = "block";
+    if (window.rocketMP.active) {
+      setStatus("🚀 Jesteś już w meczu.");
+      return;
+    }
+    if (!socketReady) {
+      setStatus("❌ Nie załadowano Socket.IO. Otwórz grę przez http://localhost:3000.");
+      return;
+    }
+    if (!socket.connected) {
+      setStatus("🔴 Brak połączenia z serwerem. Uruchom npm start i odśwież stronę.");
+      return;
+    }
+    setStatus("⏳ Szukam drugiego gracza...");
+    socket.emit("quickJoin");
+  });
+
+  document.getElementById("rocketLANQuick").addEventListener("click", () => {
+    if (!socket.connected) return setStatus("❌ Serwer nie odpowiada. Odśwież stronę.");
+    setStatus("⏳ Szukam drugiego gracza...");
+    socket.emit("quickJoin");
+  });
+
+  document.getElementById("rocketLANCreate").addEventListener("click", () => {
+    if (!socket.connected) return setStatus("❌ Brak połączenia z serwerem");
+    setStatus("⏳ Tworzę pokój...");
+    socket.emit("createRoom");
+  });
+
+  document.getElementById("rocketLANJoin").addEventListener("click", () => {
+    const code = inputEl.value.trim().toUpperCase();
+    if (!code) return setStatus("Wpisz kod pokoju.");
+    if (!socket.connected) return setStatus("❌ Brak połączenia z serwerem");
+    setStatus("⏳ Dołączanie do pokoju " + code + "...");
+    socket.emit("joinRoom", code);
+  });
+
+  document.getElementById("rocketLANClose").addEventListener("click", () => {
+    panel.style.display = "none";
+  });
+
+  socket.on("connect", () => {
+    setStatus("🟢 Połączono z serwerem LAN");
+    syncLeaderboardPlayer();
+  });
+  socket.on("leaderboard:data", renderLeaderboard);
+  socket.on("connect_error", () => setStatus("❌ Nie można połączyć z serwerem"));
+  setInterval(syncLeaderboardPlayer, 15000);
+  socket.on("disconnect", () => {
+    if (window.rocketMP.active) {
+      window.rocketMP.active = false;
+      enemy.visible = true;
+      setStatus("🔴 Utracono połączenie z serwerem");
+      panel.style.display = "block";
+    }
+  });
+
+  socket.on("roomCreated", code => {
+    roomCode = code;
+    codeEl.textContent = "KOD: " + code;
+    playersEl.textContent = "Gracze: 1/2";
+    setStatus("Pokój utworzony. Czekam na drugiego gracza...");
+  });
+
+  socket.on("playersUpdate", count => {
+    playersEl.textContent = "Gracze: " + count + "/2";
+  });
+
+  socket.on("waitingForPlayer", () => {
+    setStatus("⏳ Czekam na drugiego gracza...");
+    playersEl.textContent = "Gracze: 1/2";
+  });
+
+  socket.on("matchFound", data => {
+    playersEl.textContent = "Gracze: 2/2";
+    setStatus("🚀 Znaleziono gracza!");
+    startMatch(data);
+  });
+
+  socket.on("gameStart", () => {
+    // Obsługa ręcznego dołączania do pokoju kodem.
+    if (!window.rocketMP.active && roomCode) {
+      startMatch({ role: "guest", room: roomCode });
+    }
+  });
+
+  let previousRemotePosition = null;
+  let previousRemoteTime = 0;
+
+  socket.on("opponentUpdate", data => {
+    if (data && data.joined) return;
+    if (data && Array.isArray(data.p)) {
+      const now = performance.now();
+      const next = new THREE.Vector3(data.p[0], data.p[1], data.p[2]);
+
+      if (previousRemotePosition && previousRemoteTime) {
+        const elapsed = Math.max(0.015, (now - previousRemoteTime) / 1000);
+        const measuredSpeed = next.distanceTo(previousRemotePosition) / elapsed;
+        window.rocketMP.remoteSpeed = THREE.MathUtils.clamp(measuredSpeed, 0, 45);
+      }
+
+      previousRemotePosition = next;
+      previousRemoteTime = now;
+      lastRemoteState = data;
+      if (typeof data.name === "string") opponentNameTag.setName(data.name);
+    }
+  });
+
+  socket.on("gameState", data => {
+    if (!window.rocketMP.isHost) queuedGameState = data;
+  });
+
+  socket.on("opponentLeft", () => {
+    window.rocketMP.active = false;
+    lastRemoteState = null;
+    opponentNameTag.sprite.visible = false;
+    setStatus("Drugi gracz opuścił mecz.");
+    playersEl.textContent = "Gracze: 1/2";
+    panel.style.display = "block";
+    $("message").textContent = "PRZECIWNIK OPUŚCIŁ GRĘ";
+  });
+
+  socket.on("roomError", msg => setStatus("❌ " + msg));
+  socket.on("networkError", msg => setStatus("❌ " + msg));
+
+  // Gdy gracz utworzył pokój kodem, jest hostem.
+  // Serwer zwraca role także przy ręcznym dołączaniu.
+  socket.on("roomRole", data => startMatch(data));
+
+  console.log("Rocket Car LAN multiplayer ready");
+})();
+</script>
+
+
+</body>
+</html>
