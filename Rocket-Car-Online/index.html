@@ -6389,7 +6389,7 @@ console.log("👤 PLAYER PROFILE LOADED!");
 
 <button id="rocketLANButton">🌐 MULTIPLAYER</button>
 <div id="rocketLANPanel">
- <h2>🌐 ROCKET CAR – LAN</h2>
+ <h2>🌐 ROCKET CAR – MULTIPLAYER</h2>
  <div id="rocketLANStatus">Łączenie z serwerem...</div>
  <div id="rocketLANPlayers">Gracze: 0/2</div>
  <div id="rocketLANCode"></div>
@@ -6399,6 +6399,26 @@ console.log("👤 PLAYER PROFILE LOADED!");
  <input id="rocketLANInput" maxlength="5" placeholder="WPISZ KOD POKOJU">
  <button id="rocketLANJoin" class="secondary">DOŁĄCZ DO POKOJU</button>
  <button id="rocketLANClose" class="secondary">ZAMKNIJ</button>
+</div>
+
+<style>
+#rocketChatToggle{display:none;position:fixed;top:14px;right:14px;z-index:1000001;padding:10px 16px;border:1px solid #78dcff;border-radius:11px;background:linear-gradient(135deg,#087ad8,#20b9ed);color:#fff;font-weight:bold;font-size:14px;cursor:pointer;box-shadow:0 3px 16px #0008}
+#rocketChatPanel{display:none;position:fixed;top:60px;right:14px;width:min(340px,calc(100vw - 28px));height:min(430px,calc(100vh - 85px));z-index:1000000;background:#101a2df5;border:2px solid #39adff;border-radius:14px;box-shadow:0 8px 30px #000b;color:#fff;font-family:Arial;overflow:hidden;flex-direction:column}
+#rocketChatHead{display:flex;align-items:center;justify-content:space-between;padding:11px 13px;background:#183454;color:#9be5ff;font-weight:bold}
+#rocketChatClose{border:0;border-radius:7px;background:#34465e;color:#fff;padding:5px 10px;font-size:17px;cursor:pointer}
+#rocketChatMessages{flex:1;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:8px;overflow-wrap:anywhere}
+.rocketChatMsg{padding:8px 10px;background:#20334c;border-radius:9px;font-size:13px;line-height:1.35}
+.rocketChatMsg b{color:#7edaff}.rocketChatMsg small{float:right;color:#9aabc0;margin-left:8px;font-size:10px}
+#rocketChatForm{display:flex;gap:6px;padding:9px;border-top:1px solid #34465e}
+#rocketChatInput{min-width:0;flex:1;padding:10px;border:1px solid #526982;border-radius:8px;background:#fff;color:#111;font-size:14px}
+#rocketChatSend{padding:9px 12px;border:0;border-radius:8px;background:#168bd5;color:#fff;font-weight:bold;cursor:pointer}
+@media(max-width:600px){#rocketChatToggle{top:8px;right:8px;padding:8px 11px;font-size:12px}#rocketChatPanel{top:52px;right:8px}}
+</style>
+<button id="rocketChatToggle" type="button">💬 CHAT</button>
+<div id="rocketChatPanel" aria-label="Czat meczu">
+ <div id="rocketChatHead"><span>💬 CZAT MECZU</span><button id="rocketChatClose" type="button">✕</button></div>
+ <div id="rocketChatMessages" aria-live="polite"><div style="color:#a9bdd2;text-align:center;font-size:12px">Witaj na czacie! Napisz do przeciwnika.</div></div>
+ <form id="rocketChatForm"><input id="rocketChatInput" maxlength="200" autocomplete="off" placeholder="Napisz wiadomość..." aria-label="Wiadomość"><button id="rocketChatSend" type="submit">WYŚLIJ</button></form>
 </div>
 
 <script src="/socket.io/socket.io.js"></script>
@@ -6421,6 +6441,18 @@ console.log("👤 PLAYER PROFILE LOADED!");
   const playersEl = document.getElementById("rocketLANPlayers");
   const codeEl = document.getElementById("rocketLANCode");
   const inputEl = document.getElementById("rocketLANInput");
+  let quickSearchActive = false;
+
+  function startQuickSearch() {
+    if (!socket.connected) {
+      setStatus("❌ Serwer nie odpowiada. Odśwież stronę.");
+      return;
+    }
+    if (window.rocketMP.active || quickSearchActive) return;
+    quickSearchActive = true;
+    setStatus("🔎 Szukam gracza... Pozostaniesz w kolejce, dopóki ktoś nie dołączy.");
+    socket.emit("quickJoin");
+  }
   const leaderboardButton = document.getElementById("leaderboardButton");
   const leaderboardPanel = document.getElementById("leaderboardPanel");
   const leaderboardRows = document.getElementById("leaderboardRows");
@@ -6621,6 +6653,8 @@ console.log("👤 PLAYER PROFILE LOADED!");
 
   function startMatch(data) {
     window.rocketMP.active = true;
+    chatMessages.replaceChildren();
+    setChatVisible(true);
     window.rocketMP.isHost = data.role === "host";
     window.rocketMP.role = data.role;
     roomCode = data.room || roomCode;
@@ -6666,6 +6700,52 @@ console.log("👤 PLAYER PROFILE LOADED!");
     mpHideAfterStart();
   }
 
+  // CZAT: dostępny wyłącznie w aktywnym meczu multiplayer.
+  const chatToggle = document.getElementById("rocketChatToggle");
+  const chatPanel = document.getElementById("rocketChatPanel");
+  const chatMessages = document.getElementById("rocketChatMessages");
+  const chatForm = document.getElementById("rocketChatForm");
+  const chatInput = document.getElementById("rocketChatInput");
+  function setChatVisible(visible) {
+    chatToggle.style.display = visible ? "block" : "none";
+    if (!visible) chatPanel.style.display = "none";
+  }
+  function addChatMessage(message) {
+    const row = document.createElement("div");
+    row.className = "rocketChatMsg";
+    const header = document.createElement("div");
+    const name = document.createElement("b");
+    name.textContent = String(message.name || "GRACZ ROCKET CAR").slice(0,24);
+    const timeLabel = document.createElement("small");
+    timeLabel.textContent = message.time || new Date().toLocaleTimeString("pl-PL", {hour:"2-digit",minute:"2-digit"});
+    header.append(name, timeLabel);
+    const body = document.createElement("div");
+    body.textContent = String(message.text || "").slice(0,200);
+    row.append(header, body);
+    chatMessages.appendChild(row);
+    while (chatMessages.children.length > 100) chatMessages.removeChild(chatMessages.firstChild);
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+  }
+  chatToggle.addEventListener("click", () => {
+    chatPanel.style.display = chatPanel.style.display === "flex" ? "none" : "flex";
+    if (chatPanel.style.display === "flex") chatInput.focus();
+  });
+  document.getElementById("rocketChatClose").addEventListener("click", () => chatPanel.style.display = "none");
+  chatForm.addEventListener("submit", event => {
+    event.preventDefault();
+    const text = chatInput.value.trim();
+    if (!text || !window.rocketMP.active || !socket.connected) return;
+    const profile = JSON.parse(localStorage.getItem("rocketPlayerProfile") || "{}");
+    socket.emit("chat:send", { text, name: profile.playerName || "GRACZ ROCKET CAR" });
+    chatInput.value = "";
+    chatInput.focus();
+  });
+  socket.on("chat:message", message => {
+    if (!window.rocketMP.active || !message) return;
+    addChatMessage(message);
+  });
+  setChatVisible(false);
+
   function mpHideAfterStart() {
     setTimeout(() => {
       if ($("message")) $("message").textContent = "";
@@ -6687,14 +6767,11 @@ console.log("👤 PLAYER PROFILE LOADED!");
       setStatus("🔴 Brak połączenia z serwerem. Uruchom npm start i odśwież stronę.");
       return;
     }
-    setStatus("⏳ Szukam drugiego gracza...");
-    socket.emit("quickJoin");
+    startQuickSearch();
   });
 
   document.getElementById("rocketLANQuick").addEventListener("click", () => {
-    if (!socket.connected) return setStatus("❌ Serwer nie odpowiada. Odśwież stronę.");
-    setStatus("⏳ Szukam drugiego gracza...");
-    socket.emit("quickJoin");
+    startQuickSearch();
   });
 
   document.getElementById("rocketLANCreate").addEventListener("click", () => {
@@ -6716,15 +6793,17 @@ console.log("👤 PLAYER PROFILE LOADED!");
   });
 
   socket.on("connect", () => {
-    setStatus("🟢 Połączono z serwerem LAN");
+    setStatus("🟢 Połączono z serwerem");
     syncLeaderboardPlayer();
   });
   socket.on("leaderboard:data", renderLeaderboard);
   socket.on("connect_error", () => setStatus("❌ Nie można połączyć z serwerem"));
   setInterval(syncLeaderboardPlayer, 15000);
   socket.on("disconnect", () => {
+    quickSearchActive = false;
     if (window.rocketMP.active) {
       window.rocketMP.active = false;
+      setChatVisible(false);
       enemy.visible = true;
       setStatus("🔴 Utracono połączenie z serwerem");
       panel.style.display = "block";
@@ -6743,11 +6822,16 @@ console.log("👤 PLAYER PROFILE LOADED!");
   });
 
   socket.on("waitingForPlayer", () => {
-    setStatus("⏳ Czekam na drugiego gracza...");
+    if (quickSearchActive) {
+      setStatus("🔎 Nadal szukam gracza... Nie musisz klikać ponownie.");
+    } else {
+      setStatus("⏳ Pokój gotowy. Czekam na drugiego gracza...");
+    }
     playersEl.textContent = "Gracze: 1/2";
   });
 
   socket.on("matchFound", data => {
+    quickSearchActive = false;
     playersEl.textContent = "Gracze: 2/2";
     setStatus("🚀 Znaleziono gracza!");
     startMatch(data);
@@ -6788,6 +6872,7 @@ console.log("👤 PLAYER PROFILE LOADED!");
 
   socket.on("opponentLeft", () => {
     window.rocketMP.active = false;
+    setChatVisible(false);
     lastRemoteState = null;
     opponentNameTag.sprite.visible = false;
     setStatus("Drugi gracz opuścił mecz.");
@@ -6803,7 +6888,7 @@ console.log("👤 PLAYER PROFILE LOADED!");
   // Serwer zwraca role także przy ręcznym dołączaniu.
   socket.on("roomRole", data => startMatch(data));
 
-  console.log("Rocket Car LAN multiplayer ready");
+  console.log("Rocket Car multiplayer ready");
 })();
 </script>
 
