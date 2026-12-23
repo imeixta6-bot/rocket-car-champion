@@ -206,6 +206,37 @@ margin-top:12px;
 .leaderboardTable td:nth-child(3){color:#72d4ff;font-weight:bold;white-space:nowrap}
 .leaderboardOnline{color:#6be39a}.leaderboardOffline{color:#91a0b5}
 @media(max-width:600px){#leaderboardButton{top:12px;left:8px;padding:8px 9px;font-size:10px}#leaderboardPanel{padding:12px}.leaderboardHeader h2{font-size:16px}.leaderboardTable{font-size:11px}}
+
+/* Sterowanie dotykowe */
+#mobileControlsToggle{
+ position:fixed;top:12px;right:12px;z-index:10020;
+ border:1px solid #65caff;border-radius:11px;padding:10px 13px;
+ background:linear-gradient(135deg,#123b62,#087fc0);color:#fff;
+ font-weight:bold;font-size:13px;box-shadow:0 3px 14px #0009;cursor:pointer;
+}
+#mobileControls{display:none;position:fixed;inset:0;z-index:10010;pointer-events:none;touch-action:none;}
+#mobileControls.active{display:block;}
+#mobileJoystick{
+ position:absolute;left:22px;bottom:24px;width:142px;height:142px;border-radius:50%;
+ background:#152d49a8;border:3px solid #8bdcffaa;pointer-events:auto;touch-action:none;
+ box-shadow:0 0 18px #0008;user-select:none;
+}
+#mobileStick{
+ position:absolute;left:50%;top:50%;width:58px;height:58px;transform:translate(-50%,-50%);
+ border-radius:50%;background:linear-gradient(135deg,#8de0ff,#168bd0);border:2px solid #fff;
+ box-shadow:0 2px 10px #0009;pointer-events:none;
+}
+.mobileAction{
+ position:absolute;right:24px;width:78px;height:78px;border-radius:50%;
+ border:2px solid #fff9;color:#fff;font-weight:900;font-size:14px;
+ background:linear-gradient(135deg,#168bd0dd,#07518ddd);box-shadow:0 3px 14px #0009;
+ pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;
+}
+#mobileJump{bottom:34px;right:28px;background:linear-gradient(135deg,#20a8edee,#07518dee);}
+#mobileBoost{bottom:124px;right:28px;background:linear-gradient(135deg,#ff9b25ee,#bd4210ee);}
+#mobileControlsHint{position:absolute;left:22px;bottom:174px;color:#fff;background:#101a2dcc;border-radius:7px;padding:5px 8px;font-size:10px;}
+@media(max-width:600px){#mobileControlsToggle{top:10px;right:8px;padding:8px 10px;font-size:11px}}
+
 </style>
 </head>
 
@@ -273,6 +304,14 @@ BALL CAM: <span id="cam">OFF</span>
 </div>
 
 
+
+<button id="mobileControlsToggle" type="button">📱 STEROWANIE</button>
+<div id="mobileControls" aria-label="Sterowanie dotykowe">
+  <div id="mobileControlsHint">JOYSTICK • JAZDA I SKRĘCANIE</div>
+  <div id="mobileJoystick" aria-label="Joystick"><div id="mobileStick"></div></div>
+  <button id="mobileBoost" class="mobileAction" type="button">BOOST 🚀</button>
+  <button id="mobileJump" class="mobileAction" type="button">SKOK ⬆</button>
+</div>
 
 <div id="controls">
 <b>STEROWANIE</b><br>
@@ -558,6 +597,60 @@ scene.add(ball);
 
 const bv=new THREE.Vector3();
 const keys={};
+
+// STEROWANIE DOTYKOWE NA TELEFONIE
+(function setupMobileControls(){
+ const toggle=document.getElementById("mobileControlsToggle");
+ const panel=document.getElementById("mobileControls");
+ const joystick=document.getElementById("mobileJoystick");
+ const stick=document.getElementById("mobileStick");
+ const jump=document.getElementById("mobileJump");
+ const boostButton=document.getElementById("mobileBoost");
+ if(!toggle||!panel||!joystick||!stick||!jump||!boostButton)return;
+ let joystickPointer=null;
+ function releaseJoystick(){
+  joystickPointer=null;keys.w=keys.s=keys.a=keys.d=false;
+  stick.style.left="50%";stick.style.top="50%";
+ }
+ toggle.addEventListener("click",()=>{
+  const active=panel.classList.toggle("active");
+  toggle.textContent=active?"✕ UKRYJ STEROWANIE":"📱 STEROWANIE";
+  if(!active){releaseJoystick();keys.space=false;keys.shift=false;}
+ });
+ function moveJoystick(e){
+  if(joystickPointer!==e.pointerId)return;
+  const r=joystick.getBoundingClientRect();
+  const cx=r.left+r.width/2,cy=r.top+r.height/2;
+  let dx=e.clientX-cx,dy=e.clientY-cy;
+  const max=43,len=Math.hypot(dx,dy);
+  if(len>max){dx=dx/len*max;dy=dy/len*max;}
+  stick.style.left=`calc(50% + ${dx}px)`;
+  stick.style.top=`calc(50% + ${dy}px)`;
+  const nx=dx/max,ny=dy/max;
+  keys.a=nx<-.22;keys.d=nx>.22;
+  keys.w=ny<-.22;keys.s=ny>.22;
+ }
+ joystick.addEventListener("pointerdown",e=>{
+  e.preventDefault();joystickPointer=e.pointerId;
+  try{joystick.setPointerCapture(e.pointerId);}catch(_){}
+  moveJoystick(e);
+ });
+ joystick.addEventListener("pointermove",moveJoystick);
+ joystick.addEventListener("pointerup",e=>{if(joystickPointer===e.pointerId)releaseJoystick();});
+ joystick.addEventListener("pointercancel",releaseJoystick);
+ function bindHold(button,key){
+  button.addEventListener("pointerdown",e=>{e.preventDefault();keys[key]=true;try{button.setPointerCapture(e.pointerId);}catch(_){}});
+  const off=e=>{e.preventDefault();keys[key]=false;};
+  button.addEventListener("pointerup",off);
+  button.addEventListener("pointercancel",off);
+  button.addEventListener("lostpointercapture",()=>{keys[key]=false;});
+  button.addEventListener("contextmenu",e=>e.preventDefault());
+ }
+ bindHold(jump,"space");bindHold(boostButton,"shift");
+ document.addEventListener("visibilitychange",()=>{if(document.hidden){releaseJoystick();keys.space=false;keys.shift=false;}});
+})();
+
+
 
 let speed=0;
 let boost=100;
