@@ -3,6 +3,7 @@ const http = require("http");
 const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
+const https = require("https");
 const { Server } = require("socket.io");
 
 const app = express();
@@ -29,60 +30,310 @@ const leaderboard = new Map();
 const onlinePlayers = new Map();
 const clubs = new Map();
 
-/* =========================
-   ZAPIS I ODCZYT KLUBÓW
-========================= */
+/*
+  GITHUB PERSISTENCE
+  Ustaw w Render -> Environment:
+  GITHUB_TOKEN      = token GitHub z uprawnieniem Contents: Read and write
+  GITHUB_OWNER      = imeixta6-bot
+  GITHUB_REPO       = rocket-car-champion
+  GITHUB_BRANCH     = main
+  GITHUB_DATA_DIR   = Rocket-Car-Online
 
-try {
-  const savedClubs = JSON.parse(fs.readFileSync(clubsFile, "utf8"));
+  Tokenu NIGDY nie wpisuj bezpośrednio do tego pliku ani na GitHub.
+*/
 
-  if (Array.isArray(savedClubs)) {
-    for (const club of savedClubs) {
-      if (!club || typeof club.id !== "string") continue;
+const githubToken = process.env.GITHUB_TOKEN || "";
+const githubOwner = process.env.GITHUB_OWNER || "";
+const githubRepo = process.env.GITHUB_REPO || "";
+const githubBranch = process.env.GITHUB_BRANCH || "main";
 
-      clubs.set(club.id, {
-        id: club.id,
-        name: String(club.name || "Klub").slice(0, 28),
-        description: String(club.description || "").slice(0, 180),
-        fee: Math.max(0, Math.min(1000000, Math.floor(Number(club.fee) || 0))),
-        treasury: Math.max(0, Math.floor(Number(club.treasury) || 0)),
-        ownerId: String(club.ownerId || ""),
-        ownerName: String(club.ownerName || "GRACZ ROCKET CAR").slice(0, 24),
-        members: Array.isArray(club.members)
-          ? club.members
-              .filter(m => m && typeof m.id === "string")
-              .map(m => ({
-                id: m.id,
-                name: String(m.name || "GRACZ ROCKET CAR").slice(0, 24)
-              }))
-          : [],
-        messages: Array.isArray(club.messages)
-          ? club.messages.slice(-100)
-          : []
-      });
+const githubDataDir = (process.env.GITHUB_DATA_DIR || "Rocket-Car-Online")
+  .replace(/^\/+|\/+$/g, "");
+
+const githubEnabled = Boolean(
+  githubToken && githubOwner && githubRepo
+);
+
+function githubRequest(method, fileName, body) {
+  return new Promise((resolve, reject) => {
+    const filePath = [githubDataDir, fileName]
+      .filter(Boolean)
+      .join("/")
+      .split("/")
+      .map(encodeURIComponent)
+      .join("/");
+
+    const options = {
+      hostname: "api.github.com",
+      path: `/repos/${encodeURIComponent(githubOwner)}/${encodeURIComponent(githubRepo)}/contents/${filePath}`,
+      method,
+      headers: {
+        "User-Agent": "Rocket-Car-Champion",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "Authorization": `Bearer ${githubToken}`
+      }
+    };
+
+    if (body) {
+      options.headers["Content-Type"] = "application/json";
+      options.headers["Content-Length"] =
+        Buffer.byteLength(JSON.stringify(body));
     }
-  }
-} catch (error) {
-  if (error.code !== "ENOENT") {
-    console.error("Nie udało się wczytać clubs.json:", error);
+
+    const req = https.request(options, res => {
+      let raw = "";
+
+      res.setEncoding("utf8");
+      res.on("data", chunk => raw += chunk);
+
+      res.on("end", () => {
+        let data = null;
+
+        try {
+          data = raw ? JSON.parse(raw) : null;
+        } catch {
+          return reject(
+            new Error(`GitHub zwrócił nieprawidłową odpowiedź (${res.statusCode}).`)
+          );
+        }
+
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          return resolve(data);
+        }
+
+        const error = new Error(
+          data?.message || `GitHub API error ${res.statusCode}`
+        );
+
+        error.statusCode = res.statusCode;
+        reject(error);
+      });
+    });
+
+    req.on("error", reject);
+
+    req.setTimeout(20000, () => {
+      req.destroy(new Error("Timeout połączenia z GitHubem."));
+    });
+
+    if (body) req.write(JSON.stringify(body));
+
+    req.end();
+  });
+}
+
+async function githubReadJson(fileName) {
+  try {
+    const file = await githubRequest("GET", fileName);
+
+    if (!file || !file.content) {
+      throw new Error(`Plik ${fileName} jest pusty.`);
+    }
+
+    const decoded = Buffer
+      .from(file.content.replace(/\n/g, ""), "base64")
+      .toString("utf8");
+
+    return JSON.parse(decoded);
+
+  } catch (error) {
+    if (error.statusCode === 404) return null;
+    throw error;
   }
 }
 
-function saveClubs() {
+async function githubWriteJson(fileName, data) {
+  const content = Buffer
+    .from(JSON.stringify(data, null, 2), "utf8")
+    .toString("base64");
+
+  const message =
+    `Aktualizacja ${fileName} - Rocket Car Champion`;
+
+  let existing = null;
+
   try {
-    fs.mkdirSync(path.dirname(clubsFile), { recursive: true });
-
-    const tempFile = clubsFile + ".tmp";
-
-    fs.writeFileSync(
-      tempFile,
-      JSON.stringify([...clubs.values()], null, 2),
-      "utf8"
-    );
-
-    fs.renameSync(tempFile, clubsFile);
+    existing = await githubRequest("GET", fileName);
   } catch (error) {
-    console.error("Nie udało się zapisać klubów:", error);
+    if (error.statusCode !== 404) throw error;
+  }
+
+  const body = {
+    message,
+    content,
+    branch: githubBranch
+  };
+
+  if (existing?.sha) {
+    body.sha = existing.sha;
+  }
+
+  try {
+    await githubRequest("PUT", fileName, body);
+
+  } catch (error) {
+    if (
+      error.statusCode !== 409 &&
+      error.statusCode !== 422
+    ) {
+      throw error;
+    }
+
+    const latest = await githubRequest("GET", fileName);
+
+    if (!latest?.sha) throw error;
+
+    body.sha = latest.sha;
+
+    await githubRequest("PUT", fileName, body);
+  }
+}
+
+function readLocalJson(filePath) {
+  try {
+    return JSON.parse(fs.readFileSync(filePath, "utf8"));
+
+  } catch (error) {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+function writeLocalJson(filePath, data) {
+  fs.mkdirSync(path.dirname(filePath), {
+    recursive: true
+  });
+
+  const tempFile = filePath + ".tmp";
+
+  fs.writeFileSync(
+    tempFile,
+    JSON.stringify(data, null, 2),
+    "utf8"
+  );
+
+  fs.renameSync(tempFile, filePath);
+}
+
+let leaderboardSaveQueue = Promise.resolve();
+let clubsSaveQueue = Promise.resolve();
+
+function saveJson(fileName, filePath, data, kind) {
+  if (!githubEnabled) {
+    try {
+      writeLocalJson(filePath, data);
+
+    } catch (error) {
+      console.error(
+        `Nie udało się lokalnie zapisać ${kind}:`,
+        error
+      );
+    }
+
+    return;
+  }
+
+  const queueName =
+    fileName === "leaderboard.json"
+      ? "leaderboard"
+      : "clubs";
+
+  if (queueName === "leaderboard") {
+    leaderboardSaveQueue = leaderboardSaveQueue
+      .then(() => githubWriteJson(fileName, data))
+      .catch(error => {
+        console.error(
+          `Nie udało się zapisać ${kind} na GitHubie:`,
+          error
+        );
+      });
+
+  } else {
+    clubsSaveQueue = clubsSaveQueue
+      .then(() => githubWriteJson(fileName, data))
+      .catch(error => {
+        console.error(
+          `Nie udało się zapisać ${kind} na GitHubie:`,
+          error
+        );
+      });
+  }
+}
+
+/* =========================
+   WCZYTYWANIE DANYCH
+========================= */
+
+function loadClubs(savedClubs) {
+  if (!Array.isArray(savedClubs)) return;
+
+  for (const club of savedClubs) {
+    if (!club || typeof club.id !== "string") continue;
+
+    clubs.set(club.id, {
+      id: club.id,
+      name: String(club.name || "Klub").slice(0, 28),
+      description: String(club.description || "").slice(0, 180),
+
+      fee: Math.max(
+        0,
+        Math.min(
+          1000000,
+          Math.floor(Number(club.fee) || 0)
+        )
+      ),
+
+      treasury: Math.max(
+        0,
+        Math.floor(Number(club.treasury) || 0)
+      ),
+
+      ownerId: String(club.ownerId || ""),
+
+      ownerName: String(
+        club.ownerName || "GRACZ ROCKET CAR"
+      ).slice(0, 24),
+
+      members: Array.isArray(club.members)
+        ? club.members
+            .filter(m => m && typeof m.id === "string")
+            .map(m => ({
+              id: m.id,
+              name: String(
+                m.name || "GRACZ ROCKET CAR"
+              ).slice(0, 24)
+            }))
+        : [],
+
+      messages: Array.isArray(club.messages)
+        ? club.messages.slice(-100)
+        : []
+    });
+  }
+}
+
+function loadLeaderboard(saved) {
+  if (!Array.isArray(saved)) return;
+
+  for (const player of saved) {
+    if (player && typeof player.id === "string") {
+      leaderboard.set(player.id, {
+        id: player.id,
+
+        name: String(
+          player.name || "GRACZ ROCKET CAR"
+        ).slice(0, 24),
+
+        rp: Math.max(
+          0,
+          Math.floor(Number(player.rp) || 0)
+        ),
+
+        updatedAt:
+          Number(player.updatedAt) || Date.now()
+      });
+    }
   }
 }
 
@@ -102,68 +353,69 @@ function clubSnapshot() {
   }));
 }
 
+function saveClubs() {
+  saveJson(
+    "clubs.json",
+    clubsFile,
+    [...clubs.values()],
+    "klubów"
+  );
+}
+
 function sendClubs() {
   io.emit("clubs:data", clubSnapshot());
 }
 
-/* =========================
-   RANKING
-========================= */
-
-try {
-  const saved = JSON.parse(fs.readFileSync(leaderboardFile, "utf8"));
-
-  if (Array.isArray(saved)) {
-    for (const player of saved) {
-      if (player && typeof player.id === "string") {
-        leaderboard.set(player.id, {
-          id: player.id,
-          name: String(player.name || "GRACZ ROCKET CAR").slice(0, 24),
-          rp: Math.max(0, Math.floor(Number(player.rp) || 0)),
-          updatedAt: Number(player.updatedAt) || Date.now()
-        });
-      }
-    }
-  }
-} catch (error) {
-  if (error.code !== "ENOENT") {
-    console.error("Nie udało się wczytać leaderboard.json:", error);
-  }
-}
-
 let saveTimer = null;
-
-function writeLeaderboardNow() {
-  const data = [...leaderboard.values()].sort((a, b) => b.rp - a.rp);
-  const dir = path.dirname(leaderboardFile);
-  const tempFile = leaderboardFile + ".tmp";
-
-  try {
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(tempFile, JSON.stringify(data, null, 2), "utf8");
-    fs.renameSync(tempFile, leaderboardFile);
-  } catch (error) {
-    console.error("Nie udało się zapisać rankingu:", error);
-  }
-}
 
 function saveLeaderboard() {
   clearTimeout(saveTimer);
 
   saveTimer = setTimeout(() => {
     saveTimer = null;
-    writeLeaderboardNow();
-  }, 100);
+
+    const data = [...leaderboard.values()]
+      .sort((a, b) => b.rp - a.rp);
+
+    saveJson(
+      "leaderboard.json",
+      leaderboardFile,
+      data,
+      "rankingu"
+    );
+
+  }, 300);
+}
+
+function leaderboardSnapshot() {
+  return [...leaderboard.values()]
+    .sort(
+      (a, b) =>
+        b.rp - a.rp ||
+        a.name.localeCompare(b.name, "pl")
+    )
+    .map((player, index) => ({
+      place: index + 1,
+      name: player.name,
+      rp: player.rp,
+      online:
+        (onlinePlayers.get(player.id)?.size || 0) > 0
+    }));
+}
+
+function broadcastLeaderboard() {
+  io.emit(
+    "leaderboard:data",
+    leaderboardSnapshot()
+  );
 }
 
 function shutdown(signal) {
-  console.log(`\nOtrzymano ${signal} – zapisuję ranking...`);
+  console.log(
+    `\nOtrzymano ${signal} – kończę pracę serwera.`
+  );
 
   clearTimeout(saveTimer);
-  saveTimer = null;
-
-  writeLeaderboardNow();
-  saveClubs();
 
   server.close(() => process.exit(0));
 
@@ -173,20 +425,9 @@ function shutdown(signal) {
 process.on("SIGTERM", () => shutdown("SIGTERM"));
 process.on("SIGINT", () => shutdown("SIGINT"));
 
-function leaderboardSnapshot() {
-  return [...leaderboard.values()]
-    .sort((a, b) => b.rp - a.rp || a.name.localeCompare(b.name, "pl"))
-    .map((player, index) => ({
-      place: index + 1,
-      name: player.name,
-      rp: player.rp,
-      online: (onlinePlayers.get(player.id)?.size || 0) > 0
-    }));
-}
-
-function broadcastLeaderboard() {
-  io.emit("leaderboard:data", leaderboardSnapshot());
-}
+/* =========================
+   HTTP
+========================= */
 
 app.use(express.static(__dirname));
 
@@ -195,7 +436,8 @@ app.get("/health", (_req, res) => {
     ok: true,
     service: "Rocket Car",
     rooms: rooms.size,
-    clubs: clubs.size
+    clubs: clubs.size,
+    storage: githubEnabled ? "github" : "local"
   });
 });
 
@@ -205,24 +447,32 @@ app.get("/health", (_req, res) => {
 
 function makeCode() {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
   let code;
 
   do {
     code = Array.from(
       { length: 5 },
-      () => chars[Math.floor(Math.random() * chars.length)]
+      () =>
+        chars[
+          Math.floor(Math.random() * chars.length)
+        ]
     ).join("");
+
   } while (rooms.has(code));
 
   return code;
 }
 
 function roomFor(socket) {
-  return socket.data.room ? rooms.get(socket.data.room) : null;
+  return socket.data.room
+    ? rooms.get(socket.data.room)
+    : null;
 }
 
 function leaveRoom(socket) {
   const code = socket.data.room;
+
   if (!code) return;
 
   const room = rooms.get(code);
@@ -232,14 +482,20 @@ function leaveRoom(socket) {
 
   if (!room) return;
 
-  room.players = room.players.filter(id => id !== socket.id);
+  room.players = room.players.filter(
+    id => id !== socket.id
+  );
 
   socket.to(code).emit("opponentLeft");
 
   if (room.players.length === 0) {
     rooms.delete(code);
+
   } else {
-    io.to(code).emit("playersUpdate", room.players.length);
+    io.to(code).emit(
+      "playersUpdate",
+      room.players.length
+    );
   }
 }
 
@@ -251,17 +507,25 @@ function joinAsPlayer(socket, code) {
     room.players.length >= 2 ||
     room.players.includes(socket.id)
   ) {
-    socket.emit("roomError", "Pokój nie istnieje albo jest pełny.");
+    socket.emit(
+      "roomError",
+      "Pokój nie istnieje albo jest pełny."
+    );
+
     return false;
   }
 
   leaveRoom(socket);
 
   room.players.push(socket.id);
+
   socket.data.room = code;
   socket.join(code);
 
-  io.to(code).emit("playersUpdate", room.players.length);
+  io.to(code).emit(
+    "playersUpdate",
+    room.players.length
+  );
 
   if (room.players.length === 2) {
     const [hostId, guestId] = room.players;
@@ -277,6 +541,7 @@ function joinAsPlayer(socket, code) {
     });
 
     io.to(code).emit("gameStart");
+
   } else {
     socket.emit("waitingForPlayer");
   }
@@ -285,25 +550,31 @@ function joinAsPlayer(socket, code) {
 }
 
 /* =========================
-   POŁĄCZENIA SOCKET.IO
+   SOCKET.IO
 ========================= */
 
 io.on("connection", socket => {
   socket.data.room = null;
   socket.data.playerId = null;
 
-  /* =========================
-     RANKING
-  ========================= */
+  /* RANKING */
 
   socket.on("leaderboard:sync", payload => {
-    if (!payload || typeof payload !== "object") return;
+    if (!payload || typeof payload !== "object") {
+      return;
+    }
 
-    const id = String(payload.id || "").trim().slice(0, 80);
+    const id = String(payload.id || "")
+      .trim()
+      .slice(0, 80);
 
-    if (!/^[a-zA-Z0-9_-]{8,80}$/.test(id)) return;
+    if (!/^[a-zA-Z0-9_-]{8,80}$/.test(id)) {
+      return;
+    }
 
-    const name = String(payload.name || "GRACZ ROCKET CAR")
+    const name = String(
+      payload.name || "GRACZ ROCKET CAR"
+    )
       .replace(/[<>\\]/g, "")
       .replace(/\s+/g, " ")
       .trim()
@@ -311,7 +582,10 @@ io.on("connection", socket => {
 
     const rp = Math.max(
       0,
-      Math.min(100000000, Math.floor(Number(payload.rp) || 0))
+      Math.min(
+        100000000,
+        Math.floor(Number(payload.rp) || 0)
+      )
     );
 
     const previous = leaderboard.get(id);
@@ -343,7 +617,10 @@ io.on("connection", socket => {
   });
 
   socket.on("leaderboard:get", () => {
-    socket.emit("leaderboard:data", leaderboardSnapshot());
+    socket.emit(
+      "leaderboard:data",
+      leaderboardSnapshot()
+    );
   });
 
   /* =========================
@@ -371,7 +648,9 @@ io.on("connection", socket => {
       .trim()
       .slice(0, 28);
 
-    const description = String(payload?.description || "")
+    const description = String(
+      payload?.description || ""
+    )
       .replace(/[<>]/g, "")
       .trim()
       .slice(0, 180);
@@ -385,7 +664,8 @@ io.on("connection", socket => {
 
     if (
       [...clubs.values()].some(
-        club => club.name.toLowerCase() === name.toLowerCase()
+        club =>
+          club.name.toLowerCase() === name.toLowerCase()
       )
     ) {
       return socket.emit(
@@ -396,7 +676,10 @@ io.on("connection", socket => {
 
     if (
       [...clubs.values()].some(
-        club => club.members.some(member => member.id === playerId)
+        club =>
+          club.members.some(
+            member => member.id === playerId
+          )
       )
     ) {
       return socket.emit(
@@ -417,12 +700,14 @@ io.on("connection", socket => {
       treasury: 0,
       ownerId: playerId,
       ownerName: playerName,
+
       members: [
         {
           id: playerId,
           name: playerName
         }
       ],
+
       messages: []
     };
 
@@ -440,15 +725,24 @@ io.on("connection", socket => {
 
   socket.on("clubs:join", payload => {
     const playerId = socket.data.playerId;
-    const club = clubs.get(String(payload?.clubId || ""));
+
+    const club = clubs.get(
+      String(payload?.clubId || "")
+    );
 
     if (!playerId || !club) {
-      return socket.emit("clubs:error", "Nie znaleziono klubu.");
+      return socket.emit(
+        "clubs:error",
+        "Nie znaleziono klubu."
+      );
     }
 
     if (
       [...clubs.values()].some(
-        c => c.members.some(member => member.id === playerId)
+        c =>
+          c.members.some(
+            member => member.id === playerId
+          )
       )
     ) {
       return socket.emit(
@@ -493,7 +787,10 @@ io.on("connection", socket => {
 
   socket.on("clubs:update", payload => {
     const playerId = socket.data.playerId;
-    const club = clubs.get(String(payload?.clubId || ""));
+
+    const club = clubs.get(
+      String(payload?.clubId || "")
+    );
 
     if (!club || club.ownerId !== playerId) {
       return socket.emit(
@@ -529,14 +826,19 @@ io.on("connection", socket => {
 
     club.name = name;
 
-    club.description = String(payload?.description || "")
+    club.description = String(
+      payload?.description || ""
+    )
       .replace(/[<>]/g, "")
       .trim()
       .slice(0, 180);
 
     club.fee = Math.max(
       0,
-      Math.min(1000000, Math.floor(Number(payload?.fee) || 0))
+      Math.min(
+        1000000,
+        Math.floor(Number(payload?.fee) || 0)
+      )
     );
 
     saveClubs();
@@ -551,11 +853,16 @@ io.on("connection", socket => {
 
   socket.on("clubs:chat", payload => {
     const playerId = socket.data.playerId;
-    const club = clubs.get(String(payload?.clubId || ""));
+
+    const club = clubs.get(
+      String(payload?.clubId || "")
+    );
 
     if (
       !club ||
-      !club.members.some(member => member.id === playerId)
+      !club.members.some(
+        member => member.id === playerId
+      )
     ) {
       return socket.emit(
         "clubs:error",
@@ -563,14 +870,18 @@ io.on("connection", socket => {
       );
     }
 
-    const message = String(payload?.message || "")
+    const message = String(
+      payload?.message || ""
+    )
       .replace(/[<>]/g, "")
       .trim()
       .slice(0, 300);
 
     if (!message) return;
 
-    const member = club.members.find(m => m.id === playerId);
+    const member = club.members.find(
+      m => m.id === playerId
+    );
 
     const chatMessage = {
       name: member.name,
@@ -595,7 +906,10 @@ io.on("connection", socket => {
     const playerId = socket.data.playerId;
 
     const club = [...clubs.values()].find(
-      c => c.members.some(member => member.id === playerId)
+      c =>
+        c.members.some(
+          member => member.id === playerId
+        )
     );
 
     if (!club) return;
@@ -608,6 +922,7 @@ io.on("connection", socket => {
 
         club.ownerId = nextOwner.id;
         club.ownerName = nextOwner.name;
+
       } else {
         clubs.delete(club.id);
       }
@@ -654,7 +969,10 @@ io.on("connection", socket => {
       .toUpperCase();
 
     if (!code) {
-      return socket.emit("roomError", "Wpisz kod pokoju.");
+      return socket.emit(
+        "roomError",
+        "Wpisz kod pokoju."
+      );
     }
 
     joinAsPlayer(socket, code);
@@ -690,7 +1008,9 @@ io.on("connection", socket => {
     const room = roomFor(socket);
 
     if (room && room.players.length === 2) {
-      socket.to(socket.data.room).emit("opponentUpdate", data);
+      socket
+        .to(socket.data.room)
+        .emit("opponentUpdate", data);
     }
   });
 
@@ -698,7 +1018,9 @@ io.on("connection", socket => {
     const room = roomFor(socket);
 
     if (room && room.players.length === 2) {
-      socket.to(socket.data.room).emit("gameState", data);
+      socket
+        .to(socket.data.room)
+        .emit("gameState", data);
     }
   });
 
@@ -729,9 +1051,91 @@ io.on("connection", socket => {
    START SERWERA
 ========================= */
 
-server.listen(PORT, "0.0.0.0", () => {
-  console.log("");
-  console.log("🚀 Rocket Car 3D – serwer działa!");
-  console.log(`Port: ${PORT}`);
-  console.log("");
-});
+async function startServer() {
+  if (githubEnabled) {
+    console.log("Włączono trwały zapis GitHub.");
+
+    try {
+      let savedLeaderboard =
+        await githubReadJson("leaderboard.json");
+
+      let savedClubs =
+        await githubReadJson("clubs.json");
+
+      if (savedLeaderboard === null) {
+        savedLeaderboard =
+          readLocalJson(leaderboardFile) || [];
+
+        await githubWriteJson(
+          "leaderboard.json",
+          savedLeaderboard
+        );
+      }
+
+      if (savedClubs === null) {
+        savedClubs =
+          readLocalJson(clubsFile) || [];
+
+        await githubWriteJson(
+          "clubs.json",
+          savedClubs
+        );
+      }
+
+      loadLeaderboard(savedLeaderboard);
+      loadClubs(savedClubs);
+
+      console.log(
+        `Wczytano ranking: ${leaderboard.size} graczy.`
+      );
+
+      console.log(
+        `Wczytano kluby: ${clubs.size}.`
+      );
+
+    } catch (error) {
+      console.error(
+        "BŁĄD GITHUB – serwer nie wystartuje, aby nie nadpisać danych:",
+        error.message
+      );
+
+      process.exit(1);
+      return;
+    }
+
+  } else {
+    console.warn(
+      "UWAGA: brak ustawień GitHub. Używany jest lokalny zapis, który na Render Free może być nietrwały."
+    );
+
+    try {
+      loadLeaderboard(
+        readLocalJson(leaderboardFile) || []
+      );
+
+      loadClubs(
+        readLocalJson(clubsFile) || []
+      );
+
+    } catch (error) {
+      console.error(
+        "Nie udało się wczytać lokalnych danych:",
+        error
+      );
+    }
+  }
+
+  server.listen(PORT, "0.0.0.0", () => {
+    console.log("");
+    console.log("🚀 Rocket Car 3D – serwer działa!");
+    console.log(`Port: ${PORT}`);
+
+    console.log(
+      `Zapis danych: ${githubEnabled ? "GitHub" : "lokalny"}`
+    );
+
+    console.log("");
+  });
+}
+
+startServer();
