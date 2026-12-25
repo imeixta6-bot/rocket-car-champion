@@ -29,5 +29,21 @@
         "at": 1798211328014
       }
     ]
+  },
+  {
+    "id": "c214f40051d3ae8d",
+    "name": "gayEksiaczek",
+    "description": "zdrajca__",
+    "fee": 0,
+    "treasury": 0,
+    "ownerId": "rcmy036zeyf7sfjgxcy7",
+    "ownerName": "Szponcek_",
+    "members": [
+      {
+        "id": "rcmy036zeyf7sfjgxcy7",
+        "name": "Szponcek_"
+      }
+    ],
+    "messages": []
   }
 ]
