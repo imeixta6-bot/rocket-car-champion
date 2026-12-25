@@ -30,6 +30,11 @@ const leaderboard = new Map();
 const onlinePlayers = new Map();
 const clubs = new Map();
 
+// Panel administratora
+const bans = new Map();
+const pendingCPGrants = new Map();
+let announcements = [];
+
 /*
   GITHUB PERSISTENCE
   Ustaw w Render -> Environment:
@@ -218,6 +223,7 @@ function writeLocalJson(filePath, data) {
 
 let leaderboardSaveQueue = Promise.resolve();
 let clubsSaveQueue = Promise.resolve();
+let adminSaveQueue = Promise.resolve();
 
 function saveJson(fileName, filePath, data, kind) {
   if (!githubEnabled) {
@@ -237,7 +243,14 @@ function saveJson(fileName, filePath, data, kind) {
   const queueName =
     fileName === "leaderboard.json"
       ? "leaderboard"
-      : "clubs";
+      : (fileName === "clubs.json" ? "clubs" : "admin");
+
+  if (queueName === "admin") {
+    adminSaveQueue = adminSaveQueue
+      .then(() => githubWriteJson(fileName, data))
+      .catch(error => console.error(`Nie udało się zapisać ${kind} na GitHubie:`, error));
+    return;
+  }
 
   if (queueName === "leaderboard") {
     leaderboardSaveQueue = leaderboardSaveQueue
@@ -335,6 +348,50 @@ function loadLeaderboard(saved) {
       });
     }
   }
+}
+
+function loadBans(saved) {
+  if (!Array.isArray(saved)) return;
+  for (const item of saved) {
+    if (!item || typeof item.id !== "string") continue;
+    bans.set(item.id, {
+      id: item.id,
+      name: String(item.name || "Gracz").slice(0, 24),
+      reason: String(item.reason || "Brak powodu").slice(0, 180),
+      at: Number(item.at) || Date.now()
+    });
+  }
+}
+
+function saveBans() {
+  saveJson("bans.json", path.join(__dirname, "bans.json"), [...bans.values()], "banów");
+}
+
+function saveAnnouncements() {
+  saveJson("announcements.json", path.join(__dirname, "announcements.json"), announcements.slice(-100), "ogłoszeń");
+}
+
+function saveCPGrants() {
+  saveJson("cp-grants.json", path.join(__dirname, "cp-grants.json"), [...pendingCPGrants.values()], "przyznanych CP");
+}
+
+function loadCPGrants(saved) {
+  if (!Array.isArray(saved)) return;
+  for (const grant of saved) {
+    if (!grant || typeof grant.id !== "string" || typeof grant.targetId !== "string") continue;
+    const amount = Math.floor(Number(grant.amount));
+    if (amount < 1 || amount > 1000000) continue;
+    pendingCPGrants.set(grant.id, { id: grant.id, targetId: grant.targetId, amount, at: Number(grant.at) || Date.now() });
+  }
+}
+
+function adminPlayerList() {
+  return [...leaderboard.values()].map(p => ({
+    id: p.id,
+    name: p.name,
+    online: (onlinePlayers.get(p.id)?.size || 0) > 0,
+    banned: bans.has(p.id)
+  })).sort((a, b) => a.name.localeCompare(b.name, "pl"));
 }
 
 function clubSnapshot() {
@@ -556,6 +613,192 @@ function joinAsPlayer(socket, code) {
 io.on("connection", socket => {
   socket.data.room = null;
   socket.data.playerId = null;
+  socket.data.playerName = "";
+  socket.data.isAdmin = false;
+
+  function requireAdmin() {
+    if (!socket.data.isAdmin || socket.data.playerName !== "SzCzuRuŚ_EkSiaczEk__") {
+      socket.emit("admin:error", "Brak uprawnień administratora.");
+      return false;
+    }
+    return true;
+  }
+
+  socket.on("admin:getData", () => {
+    if (!requireAdmin()) return;
+    socket.emit("admin:data", {
+      players: adminPlayerList(),
+      bans: [...bans.values()],
+      announcements: announcements.slice(-30)
+    });
+  });
+
+  socket.on("admin:grantCP", payload => {
+    if (!requireAdmin()) return;
+
+    const targetId = String(payload?.targetId || "");
+    const amount = Math.floor(Number(payload?.amount));
+    const target = leaderboard.get(targetId);
+
+    if (!target || !Number.isFinite(amount) || amount < 1 || amount > 1000000) {
+      socket.emit("admin:actionResult", {
+        ok: false,
+        message: "Wybierz gracza i wpisz liczbę CP od 1 do 1 000 000."
+      });
+      return;
+    }
+
+    const grant = {
+      id: crypto.randomBytes(12).toString("hex"),
+      targetId,
+      amount,
+      at: Date.now()
+    };
+
+    pendingCPGrants.set(grant.id, grant);
+    saveCPGrants();
+
+    const sockets = onlinePlayers.get(targetId);
+
+    if (sockets && sockets.size > 0) {
+      for (const socketId of sockets) {
+        io.to(socketId).emit("admin:cpGrant", grant);
+      }
+
+      socket.emit("admin:actionResult", {
+        ok: true,
+        message: `Przyznano ${amount} CP graczowi ${target.name}.`
+      });
+
+    } else {
+      socket.emit("admin:actionResult", {
+        ok: true,
+        message: `Przygotowano ${amount} CP dla ${target.name}. Otrzyma je po następnym wejściu do gry.`
+      });
+    }
+  });
+
+  socket.on("admin:announcement", payload => {
+    if (!requireAdmin()) return;
+
+    const message = String(payload?.message || "")
+      .replace(/[<>]/g, "")
+      .trim()
+      .slice(0, 300);
+
+    if (!message) {
+      return socket.emit("admin:actionResult", {
+        ok: false,
+        message: "Wpisz treść ogłoszenia."
+      });
+    }
+
+    const item = {
+      id: crypto.randomBytes(8).toString("hex"),
+      name: "ADMIN",
+      message,
+      at: Date.now()
+    };
+
+    announcements.push(item);
+    announcements = announcements.slice(-100);
+    saveAnnouncements();
+
+    io.emit("global:announcement", item);
+
+    socket.emit("admin:actionResult", {
+      ok: true,
+      message: "Ogłoszenie wysłane do wszystkich graczy."
+    });
+  });
+
+  socket.on("admin:ban", payload => {
+    if (!requireAdmin()) return;
+
+    const targetId = String(payload?.targetId || "");
+    const target = leaderboard.get(targetId);
+
+    if (!target || targetId === socket.data.playerId) {
+      return socket.emit("admin:actionResult", {
+        ok: false,
+        message: "Nie można zbanować wybranego gracza."
+      });
+    }
+
+    const reason = String(payload?.reason || "Naruszenie zasad")
+      .replace(/[<>]/g, "")
+      .trim()
+      .slice(0, 180) || "Naruszenie zasad";
+
+    bans.set(targetId, {
+      id: targetId,
+      name: target.name,
+      reason,
+      at: Date.now()
+    });
+
+    saveBans();
+
+    const sockets = onlinePlayers.get(targetId);
+
+    if (sockets) {
+      for (const socketId of sockets) {
+        io.to(socketId).emit("account:banned", { reason });
+
+        setTimeout(() => {
+          io.sockets.sockets.get(socketId)?.disconnect(true);
+        }, 150);
+      }
+    }
+
+    socket.emit("admin:actionResult", {
+      ok: true,
+      message: `Zbanowano gracza ${target.name}.`
+    });
+
+    socket.emit("admin:data", {
+      players: adminPlayerList(),
+      bans: [...bans.values()],
+      announcements: announcements.slice(-30)
+    });
+  });
+
+  socket.on("admin:unban", payload => {
+    if (!requireAdmin()) return;
+
+    const targetId = String(payload?.targetId || "");
+
+    if (!bans.has(targetId)) {
+      return socket.emit("admin:actionResult", {
+        ok: false,
+        message: "Ten gracz nie ma bana."
+      });
+    }
+
+    bans.delete(targetId);
+    saveBans();
+
+    socket.emit("admin:actionResult", {
+      ok: true,
+      message: "Ban został zdjęty."
+    });
+
+    socket.emit("admin:data", {
+      players: adminPlayerList(),
+      bans: [...bans.values()],
+      announcements: announcements.slice(-30)
+    });
+  });
+
+  socket.on("admin:cpGrantAck", payload => {
+    const grantId = String(payload?.id || "");
+    const grant = pendingCPGrants.get(grantId);
+
+    if (!grant || grant.targetId !== socket.data.playerId) return;
+
+    pendingCPGrants.delete(grantId);
+    saveCPGrants();
+  });
 
   /* RANKING */
 
@@ -579,6 +822,18 @@ io.on("connection", socket => {
       .replace(/\s+/g, " ")
       .trim()
       .slice(0, 24) || "GRACZ ROCKET CAR";
+
+    if (bans.has(id)) {
+      socket.emit("account:banned", {
+        reason: bans.get(id).reason
+      });
+
+      setTimeout(() => socket.disconnect(true), 100);
+      return;
+    }
+
+    socket.data.playerName = name;
+    socket.data.isAdmin = name === "SzCzuRuŚ_EkSiaczEk__";
 
     const rp = Math.max(
       0,
@@ -609,6 +864,22 @@ io.on("connection", socket => {
     }
 
     onlinePlayers.get(id).add(socket.id);
+
+    if (socket.data.isAdmin) {
+      socket.emit("admin:data", {
+        players: adminPlayerList(),
+        bans: [...bans.values()],
+        announcements: announcements.slice(-30)
+      });
+    }
+
+    for (const grant of pendingCPGrants.values()) {
+      if (grant.targetId === id) {
+        socket.emit("admin:cpGrant", grant);
+      }
+    }
+
+    socket.emit("global:history", announcements.slice(-10));
 
     if (changed) {
       saveLeaderboard();
@@ -1062,6 +1333,15 @@ async function startServer() {
       let savedClubs =
         await githubReadJson("clubs.json");
 
+      let savedBans =
+        await githubReadJson("bans.json");
+
+      let savedAnnouncements =
+        await githubReadJson("announcements.json");
+
+      let savedCPGrants =
+        await githubReadJson("cp-grants.json");
+
       if (savedLeaderboard === null) {
         savedLeaderboard =
           readLocalJson(leaderboardFile) || [];
@@ -1084,6 +1364,13 @@ async function startServer() {
 
       loadLeaderboard(savedLeaderboard);
       loadClubs(savedClubs);
+      loadBans(savedBans || []);
+
+      announcements = Array.isArray(savedAnnouncements)
+        ? savedAnnouncements.slice(-100)
+        : [];
+
+      loadCPGrants(savedCPGrants || []);
 
       console.log(
         `Wczytano ranking: ${leaderboard.size} graczy.`
@@ -1115,6 +1402,17 @@ async function startServer() {
 
       loadClubs(
         readLocalJson(clubsFile) || []
+      );
+
+      loadBans(
+        readLocalJson(path.join(__dirname, "bans.json")) || []
+      );
+
+      announcements =
+        readLocalJson(path.join(__dirname, "announcements.json")) || [];
+
+      loadCPGrants(
+        readLocalJson(path.join(__dirname, "cp-grants.json")) || []
       );
 
     } catch (error) {
