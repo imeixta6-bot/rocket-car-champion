@@ -6988,6 +6988,125 @@ console.log("👤 PLAYER PROFILE LOADED!");
   // Serwer zwraca role także przy ręcznym dołączaniu.
   socket.on("roomRole", data => startMatch(data));
 
+  // =====================================
+  // PANEL ADMINISTRATORA
+  // =====================================
+  const adminStyle = document.createElement("style");
+  adminStyle.textContent = `
+    #rocketAdminButton{position:fixed;top:58px;right:12px;z-index:10030;display:none;padding:10px 14px;border:1px solid #ffd45b;border-radius:10px;background:linear-gradient(135deg,#49370b,#9b7415);color:#fff;font-weight:bold;cursor:pointer;box-shadow:0 3px 14px #0008}
+    #rocketAdminPanel{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:min(650px,95vw);max-height:88vh;overflow:auto;display:none;z-index:10040;padding:18px;background:#101a2df7;color:#fff;border:2px solid #e8c85b;border-radius:16px;box-shadow:0 0 35px #000b;font-family:Arial}
+    #rocketAdminPanel h2{color:#ffe36a;margin:0}#rocketAdminPanel h3{color:#9bdcff;margin:8px 0}
+    #rocketAdminPanel input,#rocketAdminPanel select,#rocketAdminPanel textarea{width:100%;padding:10px;margin:5px 0 9px;border-radius:7px;border:1px solid #48617e;background:#0b1425;color:white;box-sizing:border-box}
+    #rocketAdminPanel textarea{min-height:65px;resize:vertical}#rocketAdminPanel button{padding:9px 13px;border:0;border-radius:7px;background:#167bb7;color:#fff;font-weight:bold;cursor:pointer;margin:4px}#rocketAdminPanel button.secondary{background:#394b65}
+    #rocketAdminStatus{min-height:20px;color:#ffe36a;font-size:13px;margin:8px 0}.adminGrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.adminCard{background:#1b2941;border:1px solid #344d6c;border-radius:10px;padding:12px;margin:8px 0}
+    #rocketGlobalAnnouncement{position:fixed;top:12px;left:50%;transform:translateX(-50%);display:none;z-index:200000;max-width:min(700px,94vw);padding:13px 18px;border:2px solid #ffe36a;border-radius:12px;background:#111a2df5;color:#fff;text-align:center;font-weight:bold;box-shadow:0 5px 25px #000b}
+    @media(max-width:600px){#rocketAdminButton{top:52px;right:8px;padding:8px 10px;font-size:11px}#rocketAdminPanel{padding:12px}.adminGrid{grid-template-columns:1fr}}
+  `;
+  document.head.appendChild(adminStyle);
+  const adminButton = document.createElement("button");
+  adminButton.id = "rocketAdminButton";
+  adminButton.textContent = "👑 ADMIN";
+  document.body.appendChild(adminButton);
+  const adminPanel = document.createElement("div");
+  adminPanel.id = "rocketAdminPanel";
+  adminPanel.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2>👑 PANEL ADMINISTRATORA</h2><button class="secondary" id="rocketAdminClose">✕</button></div>
+    <div id="rocketAdminLogin"><p>Tylko konto SzCzuRuŚ_EkSiaczEk__ może się zalogować.</p><input id="rocketAdminPassword" type="password" maxlength="80" placeholder="Hasło administratora" autocomplete="current-password"><button id="rocketAdminLoginButton">ZALOGUJ</button></div>
+    <div id="rocketAdminTools" style="display:none">
+      <div class="adminGrid">
+        <section class="adminCard"><h3>💎 DODAJ CP</h3><select id="rocketAdminCPPlayer"><option value="">Wybierz gracza</option></select><input id="rocketAdminCPAmount" type="number" min="1" max="1000000" step="1" placeholder="Ile CP dodać"><button id="rocketAdminCPButton">DODAJ CP</button></section>
+        <section class="adminCard"><h3>📢 OGŁOSZENIE DLA WSZYSTKICH</h3><textarea id="rocketAdminAnnouncement" maxlength="300" placeholder="Wiadomość widoczna dla wszystkich..."></textarea><button id="rocketAdminAnnouncementButton">WYŚLIJ OGŁOSZENIE</button></section>
+        <section class="adminCard"><h3>🔨 BAN GRACZA</h3><select id="rocketAdminBanPlayer"><option value="">Wybierz gracza</option></select><input id="rocketAdminBanReason" maxlength="180" placeholder="Powód bana"><button id="rocketAdminBanButton">ZBANUJ</button></section>
+        <section class="adminCard"><h3>🔓 ZDEJMIJ BANA</h3><select id="rocketAdminUnbanPlayer"><option value="">Wybierz zbanowanego</option></select><button id="rocketAdminUnbanButton">ODBANUJ</button></section>
+      </div>
+      <button class="secondary" id="rocketAdminRefresh">ODŚWIEŻ LISTĘ GRACZY</button>
+    </div>
+    <div id="rocketAdminStatus"></div>`;
+  document.body.appendChild(adminPanel);
+  const globalAnnouncement = document.createElement("div");
+  globalAnnouncement.id = "rocketGlobalAnnouncement";
+  document.body.appendChild(globalAnnouncement);
+  let adminLoggedIn = false;
+  let adminAnnouncementTimer = null;
+  function adminStatus(message, ok=false){const el=document.getElementById("rocketAdminStatus");el.textContent=message||"";el.style.color=ok?"#75edaa":"#ffe36a";}
+  function showGlobalAnnouncement(item){
+    if(!item||!item.message)return;
+    globalAnnouncement.textContent="📢 OGŁOSZENIE ADMINISTRATORA: "+item.message;
+    globalAnnouncement.style.display="block";
+    clearTimeout(adminAnnouncementTimer);
+    adminAnnouncementTimer=setTimeout(()=>{globalAnnouncement.style.display="none";},12000);
+  }
+  function renderAdminData(data){
+    const players=Array.isArray(data?.players)?data.players:[];
+    const bans=Array.isArray(data?.bans)?data.bans:[];
+    const cp=document.getElementById("rocketAdminCPPlayer");
+    const ban=document.getElementById("rocketAdminBanPlayer");
+    const unban=document.getElementById("rocketAdminUnbanPlayer");
+    cp.replaceChildren();ban.replaceChildren();unban.replaceChildren();
+    const addDefault=(node,label)=>{const o=document.createElement("option");o.value="";o.textContent=label;node.appendChild(o);};
+    addDefault(cp,"Wybierz gracza");addDefault(ban,"Wybierz gracza do bana");addDefault(unban,"Wybierz zbanowanego");
+    players.forEach(p=>{
+      const label=p.name+(p.online?" • ONLINE":" • OFFLINE")+(p.banned?" • BAN":"");
+      if(!p.banned){const o=document.createElement("option");o.value=p.id;o.textContent=label;cp.appendChild(o);}
+      if(!p.banned&&p.id!==localStorage.getItem("rocketPlayerId")){const o=document.createElement("option");o.value=p.id;o.textContent=label;ban.appendChild(o);}
+    });
+    bans.forEach(b=>{const o=document.createElement("option");o.value=b.id;o.textContent=b.name+" • "+b.reason;unban.appendChild(o);});
+  }
+  function openAdminPanel(){adminPanel.style.display="block";adminStatus("");if(adminLoggedIn){socket.emit("admin:getData");}}
+  adminButton.onclick=openAdminPanel;
+  document.getElementById("rocketAdminClose").onclick=()=>adminPanel.style.display="none";
+  document.getElementById("rocketAdminLoginButton").onclick=()=>{
+    if(!socket.connected)return adminStatus("Brak połączenia z serwerem.");
+    socket.emit("admin:login",{password:document.getElementById("rocketAdminPassword").value});
+  };
+  document.getElementById("rocketAdminPassword").addEventListener("keydown",e=>{if(e.key==="Enter")document.getElementById("rocketAdminLoginButton").click();});
+  document.getElementById("rocketAdminCPButton").onclick=()=>{
+    const targetId=document.getElementById("rocketAdminCPPlayer").value;
+    const amount=Number(document.getElementById("rocketAdminCPAmount").value);
+    socket.emit("admin:grantCP",{targetId,amount});
+  };
+  document.getElementById("rocketAdminAnnouncementButton").onclick=()=>{
+    socket.emit("admin:announcement",{message:document.getElementById("rocketAdminAnnouncement").value});
+  };
+  document.getElementById("rocketAdminBanButton").onclick=()=>{
+    socket.emit("admin:ban",{targetId:document.getElementById("rocketAdminBanPlayer").value,reason:document.getElementById("rocketAdminBanReason").value});
+  };
+  document.getElementById("rocketAdminUnbanButton").onclick=()=>socket.emit("admin:unban",{targetId:document.getElementById("rocketAdminUnbanPlayer").value});
+  document.getElementById("rocketAdminRefresh").onclick=()=>socket.emit("admin:getData");
+  const localProfile=JSON.parse(localStorage.getItem("rocketPlayerProfile")||"{}");
+  if(localProfile.playerName==="SzCzuRuŚ_EkSiaczEk__")adminButton.style.display="block";
+  socket.on("admin:loginResult",result=>{
+    adminStatus(result?.message||"Nie udało się zalogować.",!!result?.ok);
+    if(result?.ok){adminLoggedIn=true;document.getElementById("rocketAdminLogin").style.display="none";document.getElementById("rocketAdminTools").style.display="block";socket.emit("admin:getData");}
+  });
+  socket.on("admin:data",renderAdminData);
+  socket.on("admin:actionResult",result=>{adminStatus(result?.message||"Gotowe.",!!result?.ok);if(result?.ok)socket.emit("admin:getData");});
+  socket.on("admin:error",msg=>adminStatus(msg||"Brak uprawnień."));
+  socket.on("admin:cpGrant",data=>{
+    const amount=Math.floor(Number(data?.amount));
+    const grantId=String(data?.id||"");
+    if(!Number.isFinite(amount)||amount<1||!grantId)return;
+    let applied=[];
+    try{applied=JSON.parse(localStorage.getItem("rocketAppliedAdminGrants")||"[]");}catch(_){applied=[];}
+    if(!applied.includes(grantId)){
+      championCP=Math.max(0,Math.floor(Number(championCP)||0)+amount);
+      applied.push(grantId);applied=applied.slice(-500);
+      localStorage.setItem("rocketAppliedAdminGrants",JSON.stringify(applied));
+      if(typeof saveChampion==="function")saveChampion();
+      const cpLabel=document.getElementById("championCP");if(cpLabel)cpLabel.textContent="💎 "+championCP+" CP";
+      if(typeof renderChampionLevels==="function")renderChampionLevels();
+      showGlobalAnnouncement({message:"Otrzymałeś "+amount+" CP od administratora!"});
+    }
+    socket.emit("admin:cpGrantAck",{id:grantId});
+  });
+  socket.on("global:announcement",showGlobalAnnouncement);
+  socket.on("global:history",items=>{if(Array.isArray(items)&&items.length)showGlobalAnnouncement(items[items.length-1]);});
+  socket.on("account:banned",data=>{
+    alert("Twoje konto zostało zbanowane.\nPowód: "+String(data?.reason||"Naruszenie zasad"));
+    socket.disconnect();
+  });
+  socket.on("disconnect",()=>{adminLoggedIn=false;document.getElementById("rocketAdminTools").style.display="none";document.getElementById("rocketAdminLogin").style.display="block";});
+
   console.log("Rocket Car multiplayer ready");
 })();
 </script>
