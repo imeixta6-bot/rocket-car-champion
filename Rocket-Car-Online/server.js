@@ -30,24 +30,21 @@ const leaderboard = new Map();
 const onlinePlayers = new Map();
 const clubs = new Map();
 
-// PANEL ADMINISTRATORA
-const adminPassword = process.env.ADMIN_PASSWORD || "";
+// Panel administratora
 const bans = new Map();
 const pendingCPGrants = new Map();
 let announcements = [];
 
 /*
-GITHUB PERSISTENCE
+  GITHUB PERSISTENCE
+  Ustaw w Render -> Environment:
+  GITHUB_TOKEN      = token GitHub z uprawnieniem Contents: Read and write
+  GITHUB_OWNER      = imeixta6-bot
+  GITHUB_REPO       = rocket-car-champion
+  GITHUB_BRANCH     = main
+  GITHUB_DATA_DIR   = Rocket-Car-Online
 
-Render -> Environment:
-
-GITHUB_TOKEN = token GitHub z uprawnieniem Contents: Read and write
-GITHUB_OWNER = imeixta6-bot
-GITHUB_REPO = rocket-car-champion
-GITHUB_BRANCH = main
-GITHUB_DATA_DIR = Rocket-Car-Online
-
-Tokenu nigdy nie wpisuj bezpośrednio do tego pliku.
+  Tokenu NIGDY nie wpisuj bezpośrednio do tego pliku ani na GitHub.
 */
 
 const githubToken = process.env.GITHUB_TOKEN || "";
@@ -355,10 +352,8 @@ function loadLeaderboard(saved) {
 
 function loadBans(saved) {
   if (!Array.isArray(saved)) return;
-
   for (const item of saved) {
     if (!item || typeof item.id !== "string") continue;
-
     bans.set(item.id, {
       id: item.id,
       name: String(item.name || "Gracz").slice(0, 24),
@@ -382,20 +377,11 @@ function saveCPGrants() {
 
 function loadCPGrants(saved) {
   if (!Array.isArray(saved)) return;
-
   for (const grant of saved) {
     if (!grant || typeof grant.id !== "string" || typeof grant.targetId !== "string") continue;
-
     const amount = Math.floor(Number(grant.amount));
-
     if (amount < 1 || amount > 1000000) continue;
-
-    pendingCPGrants.set(grant.id, {
-      id: grant.id,
-      targetId: grant.targetId,
-      amount,
-      at: Number(grant.at) || Date.now()
-    });
+    pendingCPGrants.set(grant.id, { id: grant.id, targetId: grant.targetId, amount, at: Number(grant.at) || Date.now() });
   }
 }
 
@@ -635,62 +621,17 @@ io.on("connection", socket => {
       socket.emit("admin:error", "Brak uprawnień administratora.");
       return false;
     }
-
     return true;
   }
 
-  /* LOGOWANIE ADMINA */
-
-  socket.on("admin:login", payload => {
-    const player = leaderboard.get(socket.data.playerId);
-    const typedPassword = String(payload?.password || "");
-
-    if (!adminPassword) {
-      socket.emit("admin:loginResult", {
-        ok: false,
-        message: "Administrator nie ustawił ADMIN_PASSWORD w Render."
-      });
-
-      return;
-    }
-
-    if (!player || player.name !== "SzCzuRuŚ_EkSiaczEk__" || typedPassword !== adminPassword) {
-      socket.data.isAdmin = false;
-
-      socket.emit("admin:loginResult", {
-        ok: false,
-        message: "Nieprawidłowa nazwa konta lub hasło."
-      });
-
-      return;
-    }
-
-    socket.data.isAdmin = true;
-    socket.data.playerName = player.name;
-
-    socket.emit("admin:loginResult", {
-      ok: true,
-      message: "Zalogowano do panelu administratora."
-    });
-
-    socket.emit("admin:data", {
-      players: adminPlayerList(),
-      bans: [...bans.values()],
-      announcements: announcements.slice(-30)
-    });
-  });
-
   socket.on("admin:getData", () => {
     if (!requireAdmin()) return;
-
     socket.emit("admin:data", {
       players: adminPlayerList(),
       bans: [...bans.values()],
       announcements: announcements.slice(-30)
     });
   });
-
-  /* DODAWANIE CP */
 
   socket.on("admin:grantCP", payload => {
     if (!requireAdmin()) return;
@@ -704,7 +645,6 @@ io.on("connection", socket => {
         ok: false,
         message: "Wybierz gracza i wpisz liczbę CP od 1 do 1 000 000."
       });
-
       return;
     }
 
@@ -738,8 +678,6 @@ io.on("connection", socket => {
     }
   });
 
-  /* OGŁOSZENIA */
-
   socket.on("admin:announcement", payload => {
     if (!requireAdmin()) return;
 
@@ -764,7 +702,6 @@ io.on("connection", socket => {
 
     announcements.push(item);
     announcements = announcements.slice(-100);
-
     saveAnnouncements();
 
     io.emit("global:announcement", item);
@@ -774,8 +711,6 @@ io.on("connection", socket => {
       message: "Ogłoszenie wysłane do wszystkich graczy."
     });
   });
-
-  /* BANOWANIE */
 
   socket.on("admin:ban", payload => {
     if (!requireAdmin()) return;
@@ -828,8 +763,6 @@ io.on("connection", socket => {
     });
   });
 
-  /* ZDEJMOWANIE BANA */
-
   socket.on("admin:unban", payload => {
     if (!requireAdmin()) return;
 
@@ -856,8 +789,6 @@ io.on("connection", socket => {
       announcements: announcements.slice(-30)
     });
   });
-
-  /* POTWIERDZENIE ODBIORU CP */
 
   socket.on("admin:cpGrantAck", payload => {
     const grantId = String(payload?.id || "");
@@ -902,6 +833,7 @@ io.on("connection", socket => {
     }
 
     socket.data.playerName = name;
+    socket.data.isAdmin = name === "SzCzuRuŚ_EkSiaczEk__";
 
     const rp = Math.max(
       0,
@@ -932,6 +864,14 @@ io.on("connection", socket => {
     }
 
     onlinePlayers.get(id).add(socket.id);
+
+    if (socket.data.isAdmin) {
+      socket.emit("admin:data", {
+        players: adminPlayerList(),
+        bans: [...bans.values()],
+        announcements: announcements.slice(-30)
+      });
+    }
 
     for (const grant of pendingCPGrants.values()) {
       if (grant.targetId === id) {
