@@ -568,6 +568,11 @@ process.on("SIGINT", () => shutdown("SIGINT"));
    HTTP
 ========================= */
 
+// Jawna strona główna – / ma otwierać tę samą grę co /index.html.
+app.get("/", (_req, res) => {
+  res.sendFile(path.join(__dirname, "index.html"));
+});
+
 app.use(express.static(__dirname));
 
 app.get("/health", (_req, res) => {
