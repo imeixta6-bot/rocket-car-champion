@@ -33,6 +33,8 @@ const clubs = new Map();
 // Panel administratora
 const bans = new Map();
 const pendingCPGrants = new Map();
+const pendingRPGrants = new Map();
+let currentSeasonKey = "";
 let announcements = [];
 
 /*
@@ -344,7 +346,9 @@ function loadLeaderboard(saved) {
         ),
 
         updatedAt:
-          Number(player.updatedAt) || Date.now()
+          Number(player.updatedAt) || Date.now(),
+
+        seasonKey: String(player.seasonKey || "")
       });
     }
   }
@@ -385,11 +389,88 @@ function loadCPGrants(saved) {
   }
 }
 
+function saveRPGrants() {
+  saveJson("rp-grants.json", path.join(__dirname, "rp-grants.json"), [...pendingRPGrants.values()], "przyznanych RP");
+}
+
+function loadRPGrants(saved) {
+  if (!Array.isArray(saved)) return;
+  for (const grant of saved) {
+    if (!grant || typeof grant.id !== "string" || typeof grant.targetId !== "string") continue;
+    const amount = Math.floor(Number(grant.amount));
+    if (amount < 1 || amount > 1000000) continue;
+    pendingRPGrants.set(grant.id, { id: grant.id, targetId: grant.targetId, amount, at: Number(grant.at) || Date.now() });
+  }
+}
+
+function getCurrentSeasonKey() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Warsaw",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  const localDate = new Date(Date.UTC(Number(values.year), Number(values.month) - 1, Number(values.day)));
+  const day = localDate.getUTCDay();
+  localDate.setUTCDate(localDate.getUTCDate() - ((day + 6) % 7));
+  return localDate.getUTCFullYear() + "-" +
+    String(localDate.getUTCMonth() + 1).padStart(2, "0") + "-" +
+    String(localDate.getUTCDate()).padStart(2, "0");
+}
+
+async function persistSeasonState() {
+  const data = { weekKey: currentSeasonKey, updatedAt: Date.now() };
+  if (githubEnabled) {
+    await githubWriteJson("season.json", data);
+  } else {
+    writeLocalJson(path.join(__dirname, "season.json"), data);
+  }
+}
+
+async function applySeasonReset(savedSeason) {
+  const newSeasonKey = getCurrentSeasonKey();
+  currentSeasonKey = newSeasonKey;
+
+  let changed = false;
+  let resetCount = 0;
+
+  // Nie polegamy wyłącznie na season.json. Starsza wersja serwera
+  // mogła zapisać sezon, zanim poprawnie wyzerowała globalny ranking.
+  // Każdy gracz ma więc własny znacznik sezonu zapisany w leaderboard.json.
+  for (const player of leaderboard.values()) {
+    if (player.seasonKey !== newSeasonKey) {
+      const nextRP = player.rp >= 800 ? 400 : 0;
+      if (player.rp !== nextRP) player.rp = nextRP;
+      player.seasonKey = newSeasonKey;
+      player.updatedAt = Date.now();
+      changed = true;
+      resetCount++;
+    }
+  }
+
+  // Zapisujemy cały ranking natychmiast, zanim serwer zacznie przyjmować
+  // połączenia. Dzięki temu stare RP nie wróci po restarcie Rendera.
+  if (changed) {
+    const data = [...leaderboard.values()].sort((a, b) => b.rp - a.rp);
+    if (githubEnabled) {
+      await githubWriteJson("leaderboard.json", data);
+    } else {
+      writeLocalJson(leaderboardFile, data);
+    }
+  }
+
+  if (!savedSeason || savedSeason.weekKey !== newSeasonKey) {
+    await persistSeasonState();
+  }
+
+  console.log(`Sezon rankingu: ${currentSeasonKey}${changed ? ` — zaktualizowano ${resetCount} graczy` : " — bez zmian"}.`);
+}
+
 function adminPlayerList() {
   return [...leaderboard.values()].map(p => ({
     id: p.id,
     name: p.name,
-    rp: p.rp,
     online: (onlinePlayers.get(p.id)?.size || 0) > 0,
     banned: bans.has(p.id)
   })).sort((a, b) => a.name.localeCompare(b.name, "pl"));
@@ -480,56 +561,126 @@ function shutdown(signal) {
   setTimeout(() => process.exit(1), 10000).unref();
 }
 
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));
+
 /* =========================
-   POKOJE I MULTIPLAYER
+   HTTP
 ========================= */
 
-function makeRoomCode() {
-  return crypto.randomBytes(3).toString("hex").toUpperCase().slice(0, 5);
+app.use(express.static(__dirname));
+
+app.get("/health", (_req, res) => {
+  res.json({
+    ok: true,
+    service: "Rocket Car",
+    rooms: rooms.size,
+    clubs: clubs.size,
+    storage: githubEnabled ? "github" : "local"
+  });
+});
+
+/* =========================
+   POKOJE MULTIPLAYER
+========================= */
+
+function makeCode() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+  let code;
+
+  do {
+    code = Array.from(
+      { length: 5 },
+      () =>
+        chars[
+          Math.floor(Math.random() * chars.length)
+        ]
+    ).join("");
+
+  } while (rooms.has(code));
+
+  return code;
 }
 
 function roomFor(socket) {
-  if (!socket.data.room) return null;
-  return rooms.get(socket.data.room) || null;
+  return socket.data.room
+    ? rooms.get(socket.data.room)
+    : null;
 }
 
 function leaveRoom(socket) {
-  const room = roomFor(socket);
-  if (!room) return;
+  const code = socket.data.room;
 
-  socket.leave(room.code);
+  if (!code) return;
+
+  const room = rooms.get(code);
+
+  socket.leave(code);
+  socket.data.room = null;
+
+  if (!room) return;
 
   room.players = room.players.filter(
     id => id !== socket.id
   );
 
-  if (room.players.length === 0) {
-    rooms.delete(room.code);
-  } else {
-    io.to(room.code).emit("playerLeft");
-  }
+  socket.to(code).emit("opponentLeft");
 
-  socket.data.room = null;
+  if (room.players.length === 0) {
+    rooms.delete(code);
+
+  } else {
+    io.to(code).emit(
+      "playersUpdate",
+      room.players.length
+    );
+  }
 }
 
-function joinRoom(socket, code) {
+function joinAsPlayer(socket, code) {
   const room = rooms.get(code);
 
-  if (!room || room.players.length >= 2) {
-    socket.emit("roomError", "Pokój jest pełny lub nie istnieje.");
+  if (
+    !room ||
+    room.players.length >= 2 ||
+    room.players.includes(socket.id)
+  ) {
+    socket.emit(
+      "roomError",
+      "Pokój nie istnieje albo jest pełny."
+    );
+
     return false;
   }
-
-  if (room.players.includes(socket.id)) return true;
 
   leaveRoom(socket);
 
   room.players.push(socket.id);
+
   socket.data.room = code;
   socket.join(code);
 
+  io.to(code).emit(
+    "playersUpdate",
+    room.players.length
+  );
+
   if (room.players.length === 2) {
-    io.to(code).emit("matchFound");
+    const [hostId, guestId] = room.players;
+
+    io.to(hostId).emit("matchFound", {
+      role: "host",
+      room: code
+    });
+
+    io.to(guestId).emit("matchFound", {
+      role: "guest",
+      room: code
+    });
+
+    io.to(code).emit("gameStart");
+
   } else {
     socket.emit("waitingForPlayer");
   }
@@ -609,7 +760,6 @@ io.on("connection", socket => {
     }
   });
 
-  // NOWE: PRZYZNAWANIE RP
   socket.on("admin:grantRP", payload => {
     if (!requireAdmin()) return;
 
@@ -625,66 +775,28 @@ io.on("connection", socket => {
       return;
     }
 
-    target.rp = Math.min(
-      100000000,
-      (Number(target.rp) || 0) + amount
-    );
-
-    target.updatedAt = Date.now();
-
-    saveLeaderboard();
-    broadcastLeaderboard();
-
     const grant = {
       id: crypto.randomBytes(12).toString("hex"),
       targetId,
       amount,
-      totalRP: target.rp,
       at: Date.now()
     };
 
+    pendingRPGrants.set(grant.id, grant);
+    saveRPGrants();
+
     const sockets = onlinePlayers.get(targetId);
-
-    if (sockets) {
-      for (const socketId of sockets) {
-        io.to(socketId).emit("admin:rpGrant", grant);
-      }
-    }
-
-    socket.emit("admin:actionResult", {
-      ok: true,
-      message: `Dodano ${amount} RP graczowi ${target.name}.`
-    });
-
-    socket.emit("admin:data", {
-      players: adminPlayerList(),
-      bans: [...bans.values()],
-      announcements: announcements.slice(-30)
-    });
-  });
-
-  // Reset RP gracza – klient musi wysłać to zdarzenie podczas resetu.
-  socket.on("leaderboard:resetPlayer", payload => {
-    const id = socket.data.playerId;
-    if (!id) return;
-
-    const targetId = String(payload?.targetId || id);
-    if (targetId !== id && !requireAdmin()) return;
-
-    const target = leaderboard.get(targetId);
-    if (!target) return;
-
-    target.rp = 0;
-    target.updatedAt = Date.now();
-
-    saveLeaderboard();
-    broadcastLeaderboard();
-
-    const targetSockets = onlinePlayers.get(targetId);
-    if (targetSockets) {
-      for (const socketId of targetSockets) {
-        io.to(socketId).emit("leaderboard:resetConfirmed", { rp: 0 });
-      }
+    if (sockets && sockets.size > 0) {
+      for (const socketId of sockets) io.to(socketId).emit("admin:rpGrant", grant);
+      socket.emit("admin:actionResult", {
+        ok: true,
+        message: `Przyznano ${amount} RP graczowi ${target.name}.`
+      });
+    } else {
+      socket.emit("admin:actionResult", {
+        ok: true,
+        message: `Przygotowano ${amount} RP dla ${target.name}. Otrzyma je po następnym wejściu do gry.`
+      });
     }
   });
 
@@ -810,6 +922,14 @@ io.on("connection", socket => {
     saveCPGrants();
   });
 
+  socket.on("admin:rpGrantAck", payload => {
+    const grantId = String(payload?.id || "");
+    const grant = pendingRPGrants.get(grantId);
+    if (!grant || grant.targetId !== socket.data.playerId) return;
+    pendingRPGrants.delete(grantId);
+    saveRPGrants();
+  });
+
   /* RANKING */
 
   socket.on("leaderboard:sync", payload => {
@@ -845,26 +965,32 @@ io.on("connection", socket => {
     socket.data.playerName = name;
     socket.data.isAdmin = name === "SzCzuRuŚ_EkSiaczEk__";
 
-    const rp = Math.max(
+    const previous = leaderboard.get(id);
+    const clientSeasonKey = String(payload.seasonKey || "");
+    const incomingRP = Math.max(
       0,
-      Math.min(
-        100000000,
-        Math.floor(Number(payload.rp) || 0)
-      )
+      Math.min(100000000, Math.floor(Number(payload.rp) || 0))
     );
 
-    const previous = leaderboard.get(id);
+    // Wynik z przeglądarki przyjmujemy tylko wtedy, gdy klient zgłasza
+    // aktualny sezon. W przeciwnym razie zachowujemy serwerowy wynik,
+    // a dla nowego wpisu ustawiamy 0 — nigdy nie odtwarzamy starego RP.
+    const rp = clientSeasonKey === currentSeasonKey
+      ? incomingRP
+      : (previous ? previous.rp : 0);
 
     const changed =
       !previous ||
       previous.name !== name ||
-      previous.rp !== rp;
+      previous.rp !== rp ||
+      previous.seasonKey !== currentSeasonKey;
 
     leaderboard.set(id, {
       id,
       name,
       rp,
-      updatedAt: Date.now()
+      updatedAt: Date.now(),
+      seasonKey: currentSeasonKey
     });
 
     socket.data.playerId = id;
@@ -884,10 +1010,12 @@ io.on("connection", socket => {
     }
 
     for (const grant of pendingCPGrants.values()) {
-      if (grant.targetId === id) {
-        socket.emit("admin:cpGrant", grant);
-      }
+      if (grant.targetId === id) socket.emit("admin:cpGrant", grant);
     }
+    for (const grant of pendingRPGrants.values()) {
+      if (grant.targetId === id) socket.emit("admin:rpGrant", grant);
+    }
+    socket.emit("leaderboard:season", { seasonKey: currentSeasonKey, rp });
 
     socket.emit("global:history", announcements.slice(-10));
 
@@ -929,51 +1057,76 @@ io.on("connection", socket => {
       .trim()
       .slice(0, 28);
 
-    const description = String(payload?.description || "")
+    const description = String(
+      payload?.description || ""
+    )
       .replace(/[<>]/g, "")
       .trim()
       .slice(0, 180);
 
-    const fee = Math.max(
-      0,
-      Math.min(1000000, Math.floor(Number(payload?.fee) || 0))
-    );
-
-    if (!name) {
-      return socket.emit("clubs:error", "Podaj nazwę klubu.");
+    if (name.length < 3) {
+      return socket.emit(
+        "clubs:error",
+        "Nazwa klubu musi mieć co najmniej 3 znaki."
+      );
     }
 
-    const alreadyInClub = [...clubs.values()].some(club =>
-      club.members.some(member => member.id === playerId)
-    );
-
-    if (alreadyInClub) {
-      return socket.emit("clubs:error", "Już należysz do klubu.");
+    if (
+      [...clubs.values()].some(
+        club =>
+          club.name.toLowerCase() === name.toLowerCase()
+      )
+    ) {
+      return socket.emit(
+        "clubs:error",
+        "Klub o takiej nazwie już istnieje."
+      );
     }
 
-    const clubId = crypto.randomBytes(8).toString("hex");
+    if (
+      [...clubs.values()].some(
+        club =>
+          club.members.some(
+            member => member.id === playerId
+          )
+      )
+    ) {
+      return socket.emit(
+        "clubs:error",
+        "Najpierw opuść obecny klub."
+      );
+    }
 
-    clubs.set(clubId, {
-      id: clubId,
+    const playerName = String(
+      payload?.playerName || "GRACZ ROCKET CAR"
+    ).slice(0, 24);
+
+    const club = {
+      id: crypto.randomBytes(8).toString("hex"),
       name,
       description,
-      fee,
+      fee: 0,
       treasury: 0,
       ownerId: playerId,
-      ownerName: socket.data.playerName,
-      members: [{
-        id: playerId,
-        name: socket.data.playerName
-      }],
+      ownerName: playerName,
+
+      members: [
+        {
+          id: playerId,
+          name: playerName
+        }
+      ],
+
       messages: []
-    });
+    };
+
+    clubs.set(club.id, club);
 
     saveClubs();
     sendClubs();
 
-    socket.emit("clubs:created", {
-      ok: true,
-      message: "Utworzono klub."
+    socket.emit("clubs:success", {
+      message: "Utworzono klub!"
     });
   });
 
@@ -981,41 +1134,61 @@ io.on("connection", socket => {
 
   socket.on("clubs:join", payload => {
     const playerId = socket.data.playerId;
-    if (!playerId) return;
 
-    const clubId = String(payload?.clubId || "");
-    const club = clubs.get(clubId);
-
-    if (!club) {
-      return socket.emit("clubs:error", "Nie znaleziono klubu.");
-    }
-
-    const alreadyInClub = [...clubs.values()].some(item =>
-      item.members.some(member => member.id === playerId)
+    const club = clubs.get(
+      String(payload?.clubId || "")
     );
 
-    if (alreadyInClub) {
-      return socket.emit("clubs:error", "Już należysz do klubu.");
+    if (!playerId || !club) {
+      return socket.emit(
+        "clubs:error",
+        "Nie znaleziono klubu."
+      );
     }
 
-    const fee = Math.max(
+    if (
+      [...clubs.values()].some(
+        c =>
+          c.members.some(
+            member => member.id === playerId
+          )
+      )
+    ) {
+      return socket.emit(
+        "clubs:error",
+        "Możesz należeć tylko do jednego klubu."
+      );
+    }
+
+    const cp = Math.max(
       0,
-      Math.floor(Number(club.fee) || 0)
+      Math.floor(Number(payload?.cpBalance) || 0)
     );
+
+    if (cp < club.fee) {
+      return socket.emit(
+        "clubs:error",
+        "Nie masz wystarczającej liczby Champion Points."
+      );
+    }
+
+    const playerName = String(
+      payload?.playerName || "GRACZ ROCKET CAR"
+    ).slice(0, 24);
 
     club.members.push({
       id: playerId,
-      name: socket.data.playerName
+      name: playerName
     });
 
-    club.treasury += fee;
+    club.treasury += club.fee;
 
     saveClubs();
     sendClubs();
 
-    socket.emit("clubs:joined", {
-      ok: true,
-      message: "Dołączono do klubu."
+    socket.emit("clubs:success", {
+      message: "Dołączono do klubu!",
+      cpBalance: cp - club.fee
     });
   });
 
@@ -1023,40 +1196,64 @@ io.on("connection", socket => {
 
   socket.on("clubs:update", payload => {
     const playerId = socket.data.playerId;
-    if (!playerId) return;
 
-    const club = clubs.get(String(payload?.clubId || ""));
+    const club = clubs.get(
+      String(payload?.clubId || "")
+    );
 
     if (!club || club.ownerId !== playerId) {
-      return socket.emit("clubs:error", "Tylko właściciel może zmieniać ustawienia.");
-    }
-
-    if (payload.name !== undefined) {
-      club.name = String(payload.name)
-        .replace(/[<>]/g, "")
-        .trim()
-        .slice(0, 28);
-    }
-
-    if (payload.description !== undefined) {
-      club.description = String(payload.description)
-        .replace(/[<>]/g, "")
-        .trim()
-        .slice(0, 180);
-    }
-
-    if (payload.fee !== undefined) {
-      club.fee = Math.max(
-        0,
-        Math.min(1000000, Math.floor(Number(payload.fee) || 0))
+      return socket.emit(
+        "clubs:error",
+        "Tylko właściciel może zmieniać ustawienia klubu."
       );
     }
+
+    const name = String(payload?.name || "")
+      .replace(/[<>]/g, "")
+      .trim()
+      .slice(0, 28);
+
+    if (name.length < 3) {
+      return socket.emit(
+        "clubs:error",
+        "Nazwa musi mieć co najmniej 3 znaki."
+      );
+    }
+
+    if (
+      [...clubs.values()].some(
+        c =>
+          c.id !== club.id &&
+          c.name.toLowerCase() === name.toLowerCase()
+      )
+    ) {
+      return socket.emit(
+        "clubs:error",
+        "Taka nazwa jest już zajęta."
+      );
+    }
+
+    club.name = name;
+
+    club.description = String(
+      payload?.description || ""
+    )
+      .replace(/[<>]/g, "")
+      .trim()
+      .slice(0, 180);
+
+    club.fee = Math.max(
+      0,
+      Math.min(
+        1000000,
+        Math.floor(Number(payload?.fee) || 0)
+      )
+    );
 
     saveClubs();
     sendClubs();
 
-    socket.emit("clubs:updated", {
-      ok: true,
+    socket.emit("clubs:success", {
       message: "Zapisano ustawienia klubu."
     });
   });
@@ -1065,78 +1262,92 @@ io.on("connection", socket => {
 
   socket.on("clubs:chat", payload => {
     const playerId = socket.data.playerId;
-    if (!playerId) return;
 
-    const club = clubs.get(String(payload?.clubId || ""));
-    if (!club) return;
-
-    const isMember = club.members.some(
-      member => member.id === playerId
+    const club = clubs.get(
+      String(payload?.clubId || "")
     );
 
-    if (!isMember) return;
+    if (
+      !club ||
+      !club.members.some(
+        member => member.id === playerId
+      )
+    ) {
+      return socket.emit(
+        "clubs:error",
+        "Czat jest dostępny tylko dla członków klubu."
+      );
+    }
 
-    const message = String(payload?.message || "")
+    const message = String(
+      payload?.message || ""
+    )
       .replace(/[<>]/g, "")
       .trim()
       .slice(0, 300);
 
     if (!message) return;
 
-    const item = {
-      id: crypto.randomBytes(8).toString("hex"),
-      playerId,
-      name: socket.data.playerName,
+    const member = club.members.find(
+      m => m.id === playerId
+    );
+
+    const chatMessage = {
+      name: member.name,
       message,
       at: Date.now()
     };
 
-    club.messages.push(item);
+    club.messages.push(chatMessage);
     club.messages = club.messages.slice(-100);
 
     saveClubs();
 
-    for (const member of club.members) {
-      const sockets = onlinePlayers.get(member.id);
-
-      if (sockets) {
-        for (const socketId of sockets) {
-          io.to(socketId).emit("clubs:message", {
-            clubId: club.id,
-            item
-          });
-        }
-      }
-    }
+    io.emit("clubs:chat-message", {
+      clubId: club.id,
+      item: chatMessage
+    });
   });
 
   /* OPUSZCZANIE KLUBU */
 
-  socket.on("clubs:leave", payload => {
+  socket.on("clubs:leave", () => {
     const playerId = socket.data.playerId;
-    if (!playerId) return;
 
-    const club = clubs.get(String(payload?.clubId || ""));
-    if (!club) return;
-
-    const index = club.members.findIndex(
-      member => member.id === playerId
+    const club = [...clubs.values()].find(
+      c =>
+        c.members.some(
+          member => member.id === playerId
+        )
     );
 
-    if (index === -1) return;
+    if (!club) return;
 
     if (club.ownerId === playerId) {
-      clubs.delete(club.id);
-    } else {
-      club.members.splice(index, 1);
+      if (club.members.length > 1) {
+        const nextOwner = club.members.find(
+          member => member.id !== playerId
+        );
+
+        club.ownerId = nextOwner.id;
+        club.ownerName = nextOwner.name;
+
+      } else {
+        clubs.delete(club.id);
+      }
+    }
+
+    if (clubs.has(club.id)) {
+      club.members = club.members.filter(
+        member => member.id !== playerId
+      );
     }
 
     saveClubs();
     sendClubs();
 
-    socket.emit("clubs:left", {
-      ok: true,
-      message: "Opuszczono klub."
+    socket.emit("clubs:success", {
+      message: "Opuściłeś klub."
     });
   });
 
@@ -1147,77 +1358,59 @@ io.on("connection", socket => {
   socket.on("createRoom", () => {
     leaveRoom(socket);
 
-    let code = makeRoomCode();
-
-    while (rooms.has(code)) {
-      code = makeRoomCode();
-    }
+    const code = makeCode();
 
     rooms.set(code, {
-      code,
-      players: [socket.id],
-      createdAt: Date.now()
+      players: [socket.id]
     });
 
     socket.data.room = code;
     socket.join(code);
 
     socket.emit("roomCreated", code);
+    socket.emit("playersUpdate", 1);
+    socket.emit("waitingForPlayer");
   });
 
-  socket.on("joinRoom", payload => {
-    const code = String(payload?.code || "")
+  socket.on("joinRoom", rawCode => {
+    const code = String(rawCode || "")
       .trim()
       .toUpperCase();
 
     if (!code) {
-      return socket.emit("roomError", "Wpisz kod pokoju.");
+      return socket.emit(
+        "roomError",
+        "Wpisz kod pokoju."
+      );
     }
 
-    joinRoom(socket, code);
+    joinAsPlayer(socket, code);
   });
 
   socket.on("quickJoin", () => {
     leaveRoom(socket);
 
-    let availableRoom = null;
-
-    for (const room of rooms.values()) {
-      if (room.players.length === 1) {
-        availableRoom = room;
-        break;
+    for (const [code, room] of rooms) {
+      if (
+        room.players.length === 1 &&
+        room.players[0] !== socket.id
+      ) {
+        if (joinAsPlayer(socket, code)) return;
       }
     }
 
-    if (availableRoom) {
-      joinRoom(socket, availableRoom.code);
-      return;
-    }
-
-    let code = makeRoomCode();
-
-    while (rooms.has(code)) {
-      code = makeRoomCode();
-    }
+    const code = makeCode();
 
     rooms.set(code, {
-      code,
-      players: [socket.id],
-      createdAt: Date.now()
+      players: [socket.id]
     });
 
     socket.data.room = code;
     socket.join(code);
 
+    socket.emit("roomCreated", code);
+    socket.emit("playersUpdate", 1);
     socket.emit("waitingForPlayer");
-  });
-
-  socket.on("gameStart", () => {
-    const room = roomFor(socket);
-
-    if (room && room.players.length === 2) {
-      io.to(room.code).emit("gameStart");
-    }
   });
 
   socket.on("playerUpdate", data => {
@@ -1287,6 +1480,12 @@ async function startServer() {
       let savedCPGrants =
         await githubReadJson("cp-grants.json");
 
+      let savedRPGrants =
+        await githubReadJson("rp-grants.json");
+
+      let savedSeason =
+        await githubReadJson("season.json");
+
       if (savedLeaderboard === null) {
         savedLeaderboard =
           readLocalJson(leaderboardFile) || [];
@@ -1316,6 +1515,8 @@ async function startServer() {
         : [];
 
       loadCPGrants(savedCPGrants || []);
+      loadRPGrants(savedRPGrants || []);
+      await applySeasonReset(savedSeason);
 
       console.log(
         `Wczytano ranking: ${leaderboard.size} graczy.`
@@ -1359,6 +1560,10 @@ async function startServer() {
       loadCPGrants(
         readLocalJson(path.join(__dirname, "cp-grants.json")) || []
       );
+      loadRPGrants(
+        readLocalJson(path.join(__dirname, "rp-grants.json")) || []
+      );
+      await applySeasonReset(readLocalJson(path.join(__dirname, "season.json")));
 
     } catch (error) {
       console.error(
